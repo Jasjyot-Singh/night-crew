@@ -60,6 +60,18 @@ export function createLogger({ dir = "runs", now = () => new Date() } = {}): Log
   };
 }
 
+/** Passes every logged event on to `listener`, whose errors never reach the caller. */
+export function withListener(log: Log, listener: Log): Log {
+  return (event) => {
+    log(event);
+    try {
+      listener(event);
+    } catch (error) {
+      console.error("log listener failed:", error);
+    }
+  };
+}
+
 /** Logs `heartbeat` every `everyMs`; returns a function that stops it. */
 export function startHeartbeat(
   log: Log,

@@ -12,6 +12,16 @@ describe("parseCli", () => {
     expect(parseCli(["run", "--hours", "0.5"])).toMatchObject({ command: "run", hours: 0.5 });
   });
 
+  it("reads the report options", () => {
+    expect(parseCli(["report", "--since", "2026-12-22T22:00:00Z", "--send"])).toMatchObject({
+      command: "report",
+      since: new Date("2026-12-22T22:00:00Z"),
+      send: true,
+    });
+    expect(parseCli(["notify-test"])).toMatchObject({ command: "notify-test" });
+    expect(() => parseCli(["report", "--since", "yesterday"])).toThrow("Usage");
+  });
+
   it.each([[[]], [["nope"]], [["once", "--limit", "0"]], [["run", "--hours", "x"]], [["status", "x"]]])(
     "rejects %j",
     (argv) => {

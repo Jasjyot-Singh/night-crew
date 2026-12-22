@@ -186,6 +186,17 @@ export interface NightDeps {
   stopper: Stopper;
   checkpointDir: (itemId: string) => string;
   loop: { cycleMinutes: number; heartbeatMinutes: number };
+  /** Writes and sends the morning report once the shift is over. */
+  report?: () => Promise<void>;
+}
+
+async function guardedReport({ report, log }: NightDeps): Promise<void> {
+  try {
+    await report?.();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log({ agent: "reporter", event: "report_failed", level: "warn", data: { error: message } });
+  }
 }
 
 function statusCounts(ledger: Ledger): Record<string, number> {
@@ -229,5 +240,6 @@ export async function runNight(deps: NightDeps, { hours }: { hours: number }): P
   } finally {
     stopHeartbeat();
     log({ agent: "loop", event: "shift_end", data: statusCounts(ledger) });
+    await guardedReport(deps);
   }
 }

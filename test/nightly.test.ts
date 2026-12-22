@@ -135,6 +135,25 @@ describe("runNight", () => {
   });
 });
 
+describe("runNight report", () => {
+  it("reports after shift_end, also when stopped", async () => {
+    const { deps, logged } = nightDeps();
+    deps.stopper.request("signal");
+    const report = vi.fn(async () => expect(logged()).toContain("shift_end"));
+    await runNight({ ...deps, report }, { hours: 1 });
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs a failing report", async () => {
+    const { deps, logged } = nightDeps();
+    const report = async () => {
+      throw new Error("disk full");
+    };
+    await runNight({ ...deps, report }, { hours: 0.1 });
+    expect(logged().at(-1)).toBe("report_failed");
+  });
+});
+
 describe("signals and restart", () => {
   it("stops on the first signal and exits on the second", () => {
     const source = new EventEmitter();

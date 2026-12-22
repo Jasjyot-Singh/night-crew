@@ -45,6 +45,12 @@ describe("runItem", () => {
       expect.objectContaining({ event: "tirion_done", message: usage }),
     );
     expect(deps.github.addLabels).toHaveBeenCalledWith(7, ["night-crew"]);
+    expect(events(deps)).toContainEqual(
+      expect.objectContaining({
+        event: "item_ready",
+        data: { pr: 7, url: "https://github.com/me/target/pull/7" },
+      }),
+    );
     expect(deps.ledger.entries[item.id]).toMatchObject({
       status: "ready",
       pr: 7,

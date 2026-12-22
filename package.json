@@ -11,6 +11,8 @@
     "once": "node src/cli.ts once",
     "scout": "node src/cli.ts scout",
     "status": "node src/cli.ts status",
+    "report": "node src/cli.ts report",
+    "notify-test": "node src/cli.ts notify-test",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"

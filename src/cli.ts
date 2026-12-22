@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fix } from "./agents/fixer.ts";
+import { publishReport } from "./agents/reporter.ts";
 import { awaitGate, publish, runTests } from "./agents/gatekeeper.ts";
 import { countByRule, groupIssues, scout } from "./agents/scout.ts";
 import { triage, type TriageResult } from "./agents/triage.ts";
@@ -11,7 +12,9 @@ import { runCommand } from "./integrations/exec.ts";
 import * as git from "./integrations/git.ts";
 import { createGitHubClient, resolveGitHubToken } from "./integrations/github.ts";
 import { createSonarClient, type SonarClient } from "./integrations/sonar.ts";
+import { createTelegram, type Telegram } from "./integrations/telegram.ts";
 import { runTirion } from "./integrations/tirion.ts";
+import { createAlerter } from "./loop/alerts.ts";
 import {
   createStopper,
   handleSignals,
@@ -23,20 +26,27 @@ import {
   type Stopper,
 } from "./loop/nightly.ts";
 import { loadLedger, saveLedger, type Ledger } from "./state/ledger.ts";
-import { createLogger, type Log } from "./state/logger.ts";
+import { createLogger, withListener, type Log } from "./state/logger.ts";
 import type { SonarIssue } from "./types.ts";
 import { runItem, type FlowDeps } from "./workflow/issueFlow.ts";
 import { isSubscription } from "./workflow/receipt.ts";
 
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
 const PREVIEW_LIMIT = 15;
-const USAGE = "Usage: node src/cli.ts once [--limit N] [--item <id>] | run [--hours H] | scout | status";
+const USAGE =
+  "Usage: node src/cli.ts once [--limit N] [--item <id>] | run [--hours H] | scout | status | " +
+  "report [--since ISO] [--send] | notify-test";
+const COMMANDS = ["once", "run", "scout", "status", "report", "notify-test"] as const;
+const TEST_MESSAGE = "🌙 Night Crew: test message";
+const TELEGRAM_UNSET = "Telegram is disabled: set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_CHAT_ID";
 
 export interface CliArgs {
-  command: "once" | "run" | "scout" | "status";
+  command: (typeof COMMANDS)[number];
   limit?: number;
   item?: string;
   hours?: number;
+  since?: Date;
+  send?: boolean;
 }
 
 function positive(name: string, value: string | undefined): number | undefined {
@@ -46,21 +56,35 @@ function positive(name: string, value: string | undefined): number | undefined {
   return number;
 }
 
+function isoDate(name: string, value: string | undefined): Date | undefined {
+  if (value === undefined) return undefined;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new Error(`--${name} must be an ISO date. ${USAGE}`);
+  return date;
+}
+
 export function parseCli(argv: string[]): CliArgs {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { limit: { type: "string" }, item: { type: "string" }, hours: { type: "string" } },
+    options: {
+      limit: { type: "string" },
+      item: { type: "string" },
+      hours: { type: "string" },
+      since: { type: "string" },
+      send: { type: "boolean" },
+    },
   });
   const [command, ...rest] = positionals;
-  const known = ["once", "run", "scout", "status"] as const;
-  const found = known.find((name) => name === command);
+  const found = COMMANDS.find((name) => name === command);
   if (!found || rest.length > 0) throw new Error(USAGE);
   return {
     command: found,
     limit: positive("limit", values.limit),
     item: values.item,
     hours: positive("hours", values.hours),
+    since: isoDate("since", values.since),
+    send: values.send,
   };
 }
 
@@ -245,9 +269,40 @@ function createCycleDeps(shared: Shared): CycleDeps {
   };
 }
 
+/** Telegram from the environment; a failed send is a `warn` in the log. */
+function createPhone(log: Log): Telegram {
+  return createTelegram({
+    token: process.env.TELEGRAM_BOT_TOKEN?.trim(),
+    chatId: process.env.TELEGRAM_OWNER_CHAT_ID?.trim(),
+    onError: (error) =>
+      log({ agent: "telegram", event: "telegram_failed", level: "warn", data: { error } }),
+  });
+}
+
+async function report({ since, send }: CliArgs): Promise<void> {
+  const phone = send ? createPhone(createLogger()) : undefined;
+  const input = { ledger: loadLedger(), now: new Date(), since, send: phone?.send };
+  const { path, delivered } = await publishReport(input);
+  console.log(`Report written to ${path}`);
+  if (!phone) return;
+  if (!phone.enabled) console.log(TELEGRAM_UNSET);
+  else console.log(delivered ? "Report sent" : "Report not delivered");
+}
+
+async function notifyTest(): Promise<void> {
+  const phone = createPhone(createLogger());
+  if (!phone.enabled) console.log(TELEGRAM_UNSET);
+  const delivered = await phone.send(TEST_MESSAGE);
+  console.log(delivered ? "Test message delivered" : "Test message not delivered");
+}
+
 async function work(args: CliArgs): Promise<void> {
   const config = loadConfig();
-  const log = createLogger();
+  const fileLog = createLogger();
+  const phone = createPhone(fileLog);
+  if (!phone.enabled) fileLog({ agent: "telegram", event: "telegram_disabled" });
+  const alerter = createAlerter(phone.send);
+  const log = withListener(fileLog, alerter.listener);
   const ledger = loadLedger();
   const stopper = createStopper(log);
   const deps = createCycleDeps({ config, log, ledger, stopper, save: () => saveLedger(ledger) });
@@ -261,9 +316,15 @@ async function work(args: CliArgs): Promise<void> {
     }
     const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
     const night = { cycle, ledger, log, stopper, sleep, checkpointDir, loop: config.loop };
-    await runNight({ ...night, now: deps.now }, { hours: args.hours ?? config.loop.hours });
+    const morningReport = async (): Promise<void> => {
+      await alerter.flush();
+      await publishReport({ ledger, now: deps.now(), send: phone.send });
+    };
+    const hours = args.hours ?? config.loop.hours;
+    await runNight({ ...night, now: deps.now, report: morningReport }, { hours });
   } finally {
     release();
+    await alerter.flush();
   }
 }
 
@@ -278,6 +339,10 @@ export async function main(argv: string[]): Promise<void> {
     console.log(scoutText(issues));
     const ops = { exists: existsSync, recentlyChanged: git.recentlyChanged };
     console.log(await previewTriage(issues, config, loadLedger(), ops));
+  } else if (args.command === "report") {
+    await report(args);
+  } else if (args.command === "notify-test") {
+    await notifyTest();
   } else {
     await work(args);
   }

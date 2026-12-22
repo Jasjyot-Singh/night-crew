@@ -30,7 +30,7 @@ This file is the source of truth for the implementation. Build exactly this.
 
 ```
 src/
-  cli.ts                  # entry: `run`, `once`, `scout`, `status`
+  cli.ts                  # entry: `run`, `once`, `scout`, `status`, `report`, `notify-test`
   config.ts               # load + validate nightcrew.config.json and env
   types.ts                # shared types (Issue, WorkItem, LedgerEntry, StepResult, ...)
   state/logger.ts         # runs/<date>.jsonl + runs/<date>.log + heartbeat
@@ -41,17 +41,20 @@ src/
   integrations/github.ts  # GitHub REST/GraphQL client
   integrations/git.ts     # git worktree/branch/commit/push/diff helpers
   integrations/tirion.ts  # Tirion headless runner (Omega CommandSubagentRunner)
+  integrations/telegram.ts # phone messages through the Telegram Bot API
   agents/scout.ts         # fetch + normalise + group issues
   agents/triage.ts        # safety policy -> work queue + skipped list
   agents/fixer.ts         # prompt building + Tirion call + diff guard
   agents/gatekeeper.ts    # tests, push, PR, gate polling, verdict
-  agents/reporter.ts      # (later phase) morning report
+  agents/reporter.ts      # morning report
   workflow/issueFlow.ts   # the 6-step Omega workflow for one work item
   workflow/receipt.ts     # the PR receipt comment
   loop/nightly.ts         # cycles, budgets, STOP file, heartbeat
+  loop/alerts.ts          # log events -> phone alerts
 test/                     # vitest
 runs/                     # logs (committed)
 state/                    # ledger + checkpoints (git-ignored)
+reports/                  # morning reports, one per local date
 workspace/                # target clone + worktrees (git-ignored)
 nightcrew.config.json
 ```
@@ -95,7 +98,8 @@ naming the field):
 Env (`.env`, never committed): `SONAR_TOKEN`, `SONAR_ORG` (overrides `sonar.organization` when
 set), `GITHUB_TOKEN` (optional: when absent, `github.ts` gets a token by running `gh auth token`),
 `GH_PATH` (optional path to the `gh` executable),
-`TIRION_PATH` (optional override for `tirion.command`).
+`TIRION_PATH` (optional override for `tirion.command`),
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_CHAT_ID` (optional, see section 10).
 
 ## 3. Core types (`src/types.ts`)
 
@@ -130,6 +134,8 @@ export interface LedgerEntry { id: string; rule: string; file: string; issueKeys
   `[2026-12-23 03:12:07] fixer      tirion_done  item=javascript-S3504--lib-router-js step=3/6 attempt=1  Tirion usage: est. $0.04 (subscription, not billed)`.
   The date in the filename is the local date when the process **started** (so a night stays in one
   file).
+- `withListener(log, listener)` passes every event on to `listener` after logging it and swallows
+  the listener's errors (printing them).
 - `startHeartbeat(log, everyMs, statusFn)` logs `heartbeat` with `statusFn()` data on an interval;
   returns a stop function. The interval is `unref()`'d.
 - Also echo the readable line to stdout.
@@ -378,3 +384,34 @@ an event with `agent: "drill"`. Unknown or malformed `NIGHTCREW_DRILL_*` values 
 
 A receipt of an item that needed more than one attempt lists the ended ones under
 **Earlier attempts** (`- attempt 1: failed - <reason>`).
+
+## 10. Phone alerts and the morning report
+
+### 10.1 Telegram (`integrations/telegram.ts`)
+`createTelegram({ token, chatId, fetch?, sleep?, onError? })` → `{ enabled, send(text) }`. `send`
+POSTs `{ chat_id, text, disable_web_page_preview: true }` (plain text, trimmed to 4000 characters)
+to `https://api.telegram.org/bot<token>/sendMessage`, retries once after `retry_after` (at most
+60 s) on HTTP 429, times out after 15 s per request and never throws: it returns `false` and tells
+`onError` why, with the token redacted; the CLI logs that as `telegram_failed` (warn). Without both
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_CHAT_ID`, `enabled` is false, `send` does nothing and
+`run`/`once` log `telegram_disabled` at start.
+
+### 10.2 Alerts (`loop/alerts.ts`)
+`alertFor(event)` returns a message starting with `🌙 Night Crew:` for `shift_start`, `shift_end`,
+`restart_detected`, `resume`, `item_ready`, `gave_up`, `budget_reached`, `tirion_unavailable`,
+`cycle_failed` and `stop_requested`, else `undefined`. `run` and `once` send these, one after the
+other; an identical text is not repeated within 10 minutes. The `handover` step logs `item_ready`
+with `data: { pr, url }` once the item is `ready`.
+
+### 10.3 Reporter (`agents/reporter.ts`)
+- `readEvents(dir, since)` reads every `runs/*.jsonl` and keeps events at or after `since`;
+  malformed lines are skipped. The default `since` is the latest `shift_start` of the last 24 h,
+  else 24 h ago.
+- `buildReport({ ledger, events, now })` → markdown: shift window, hours unattended, heartbeat
+  count and longest gap; restarts, resumes and drills; ready PRs; gave-up items; items still queued;
+  Tirion calls and summed estimated usage; errors (the last 10). Ready and gave-up items are those
+  that finished inside the window.
+- CLI: `report [--since ISO] [--send]` writes `reports/<local date>.md` atomically (and sends it);
+  `notify-test` sends `🌙 Night Crew: test message` and prints whether it was delivered. `run`
+  writes and sends the report at shift end, also after STOP or a first signal; a failure is logged
+  as `report_failed` (warn).

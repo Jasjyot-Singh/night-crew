@@ -275,6 +275,13 @@ async function handOverPullRequest(state: FlowState, context: Context): Promise<
   await deps.github.addLabels(pr.number, ["night-crew"]);
 }
 
+function logReady(context: Context): void {
+  const { item, deps } = context;
+  const { pr, prUrl: url } = entryOf(context);
+  const event = { agent: "workflow", event: "item_ready", item: item.id, step: 6 };
+  deps.log({ ...event, data: { pr, url } });
+}
+
 const handover: StepFn = async (state, context) => {
   const { item, deps } = context;
   if (!state.failed) await handOverPullRequest(state, context);
@@ -288,6 +295,7 @@ const handover: StepFn = async (state, context) => {
   });
   if (!state.failed) setStatus(deps.ledger, item.id, "ready");
   deps.save();
+  if (!state.failed) logReady(context);
   return state;
 };
 

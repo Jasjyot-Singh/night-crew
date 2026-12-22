@@ -16,11 +16,15 @@ export interface Ledger {
 
 const DEFAULT_PATH = "state/ledger.json";
 
-export function writeJsonAtomic(path: string, value: unknown): void {
+export function writeTextAtomic(path: string, content: string): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`);
+  writeFileSync(tmp, content);
   renameSync(tmp, path);
+}
+
+export function writeJsonAtomic(path: string, value: unknown): void {
+  writeTextAtomic(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 export function loadLedger(path = DEFAULT_PATH): Ledger {
