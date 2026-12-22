@@ -11,6 +11,7 @@ import {
   type AgentWorkflowRunOutput,
   type JsonObject,
 } from "@future-agi/omega-core";
+import { join } from "node:path";
 import { failureText, type FixInput, type FixResult } from "../agents/fixer.ts";
 import {
   VERIFYING_LABEL,
@@ -22,6 +23,7 @@ import {
   type TestResult,
 } from "../agents/gatekeeper.ts";
 import type { Config } from "../config.ts";
+import { appendDrillLine, holdDrill, type Drills } from "../drills.ts";
 import type { GitHubClient } from "../integrations/github.ts";
 import type { SonarClient } from "../integrations/sonar.ts";
 import { TirionStartError, type TirionResult } from "../integrations/tirion.ts";
@@ -36,11 +38,17 @@ import {
 } from "../state/checkpoints.ts";
 import { endAttempt, setStatus, startAttempt, upsertEntry, type Ledger } from "../state/ledger.ts";
 import type { Log } from "../state/logger.ts";
-import type { DiffStats, LedgerEntry, StepResult, WorkItem } from "../types.ts";
+import {
+  STEPS,
+  type DiffStats,
+  type LedgerEntry,
+  type StepId,
+  type StepResult,
+  type WorkItem,
+} from "../types.ts";
 import { buildReceipt, costLine, receiptMarker } from "./receipt.ts";
 
-export const STEPS = ["select", "prepare", "fix", "test", "gate", "handover"] as const;
-type StepId = (typeof STEPS)[number];
+export { STEPS };
 
 /** Every side effect of the workflow. */
 export interface FlowDeps {
@@ -74,6 +82,10 @@ export interface FlowDeps {
   drain?: AbortSignal;
   /** Asked between steps; a true answer must also abort `drain`. */
   shouldStop?: () => boolean;
+  /** Deliberate failures for live proofs; none when absent. */
+  drills?: Drills;
+  /** Waits out the hold drill. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export interface ItemResult {
@@ -171,7 +183,18 @@ function tirionDoneData(ok: boolean, tirion: TirionResult): Record<string, unkno
   };
 }
 
-const fixStep: StepFn = async (state, { item, deps }) => {
+/** The gate-fail drill: spoils a good first fix, so that the quality gate rejects it. */
+function injectGateFailure(context: Context, dir: string, diff: DiffStats): DiffStats {
+  const { item, deps } = context;
+  appendDrillLine(join(dir, item.file));
+  const event = { agent: "drill", event: "drill_injected", item: item.id, step: 3, attempt: 1 };
+  const message = "added a deliberate issue so the quality gate fails";
+  deps.log({ ...event, level: "warn", message });
+  return { ...diff, added: diff.added + 1 };
+}
+
+const fixStep: StepFn = async (state, context) => {
+  const { item, deps } = context;
   const worktree = worktreeOf(state);
   if (await deps.hasAttemptCommit(worktree.dir, state.n)) return { ...state, skipped: true };
   // A killed earlier run of this step may have left edits.
@@ -187,7 +210,10 @@ const fixStep: StepFn = async (state, { item, deps }) => {
   deps.log({ ...event, data, message });
   if (couldNotRun(result)) throw unavailable(deps, failureText(result.tirion));
   const next = { ...state, diff: result.diff, costUsd };
-  if (result.ok) return next;
+  if (result.ok) {
+    if (!deps.drills?.gateFail || state.n !== 1) return next;
+    return { ...next, diff: injectGateFailure(context, worktree.dir, result.diff) };
+  }
   const reason = result.reason ?? "fix rejected";
   return { ...next, failed: true, reason, feedback: `The change was rejected: ${reason}` };
 };
@@ -237,6 +263,7 @@ async function handOverPullRequest(state: FlowState, context: Context): Promise<
     item,
     ruleName: name,
     attempt: state.n,
+    attempts: entryOf(context).attempts,
     projectKey: deps.sonarProjectKey,
     pr: pr.number,
     subscription: deps.subscription,
@@ -291,6 +318,7 @@ function stepTool(id: StepId, index: number, context: Context) {
       const { item, deps } = context;
       const event = { agent: "workflow", item: item.id, step: index + 1 };
       deps.log({ ...event, event: "step", data: { name: id } });
+      await holdDrill(id, item.id, deps);
       try {
         const state = await RUNNERS[id](args as JsonObject, context);
         // Step outputs are checkpointed as JSON, which has no `undefined`.

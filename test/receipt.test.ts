@@ -40,6 +40,27 @@ describe("buildReceipt", () => {
     }
   });
 
+  it("lists the ended attempts before the current one", () => {
+    const ended = { startedAt: "", endedAt: "x", outcome: "failed" };
+    const body = buildReceipt({
+      ...base,
+      attempts: [
+        { ...ended, n: 1, reason: "quality gate ERROR\nwith 1 new issue(s)" },
+        { n: 2, startedAt: "" },
+      ],
+    });
+    expect(body).toContain(
+      "**Earlier attempts**\n- attempt 1: failed - quality gate ERROR with 1 new issue(s)\n",
+    );
+    expect(body).not.toContain("- attempt 2:");
+  });
+
+  it("has no history section for a first attempt", () => {
+    const attempts = [{ n: 1, startedAt: "" }];
+    const body = buildReceipt({ ...base, attempt: 1, attempts });
+    expect(body).not.toContain("Earlier attempts");
+  });
+
   it("says when the cost and the diff are unknown", () => {
     const body = buildReceipt(base);
     expect(body).toContain("- Tirion cost: unknown");

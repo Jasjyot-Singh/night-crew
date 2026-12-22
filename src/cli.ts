@@ -6,6 +6,7 @@ import { awaitGate, publish, runTests } from "./agents/gatekeeper.ts";
 import { countByRule, groupIssues, scout } from "./agents/scout.ts";
 import { triage, type TriageResult } from "./agents/triage.ts";
 import { loadConfig, type Config } from "./config.ts";
+import { readDrills } from "./drills.ts";
 import { runCommand } from "./integrations/exec.ts";
 import * as git from "./integrations/git.ts";
 import { createGitHubClient, resolveGitHubToken } from "./integrations/github.ts";
@@ -218,6 +219,7 @@ function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
     subscription: isSubscription(tirion.env),
     drain: stopper.signal,
     shouldStop: stopper.shouldStop,
+    drills: readDrills(process.env, log),
   };
 }
 

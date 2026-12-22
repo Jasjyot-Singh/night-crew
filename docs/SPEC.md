@@ -358,3 +358,23 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
   - `node src/cli.ts status` — print ledger summary.
 - `package.json` scripts: `start` (`node src/cli.ts run`), `once`, `scout`, `status`,
   `test` (`vitest run`), `coverage` (`vitest run --coverage`), `typecheck` (`tsc --noEmit`).
+
+## 9. Drills (`drills.ts`)
+
+Deliberate failures that prove crash-safety and retry on a live run. They are off unless their
+environment variable is set, `readDrills(env, log)` reads them once, and every drill that fires logs
+an event with `agent: "drill"`. Unknown or malformed `NIGHTCREW_DRILL_*` values are ignored with one
+`warn` log.
+
+- `NIGHTCREW_DRILL_HOLD=<step>:<seconds>` (step: `select prepare fix test gate handover`; whole
+  seconds): at the start of that step, after its `step` log line, log `drill_hold`
+  (`holding <seconds>s at step <n>/6 (<step>) - kill the process now`) and wait. Fires at most once
+  per process, so unset it before the restart unless it should hold again.
+- `NIGHTCREW_DRILL_GATE_FAIL=1`: on attempt 1 of each item, right after a fix that passed the diff
+  guard, append `var nightCrewDrill = "deliberate SonarQube issue"; // Night Crew drill` to the end of
+  the fixed file (keeping its line endings), count it in the diff stats and log `drill_injected`.
+  Nothing is injected when the fix step is skipped because the attempt's commit already exists.
+  The quality gate then fails, and attempt 2 gets the new issues as feedback.
+
+A receipt of an item that needed more than one attempt lists the ended ones under
+**Earlier attempts** (`- attempt 1: failed - <reason>`).

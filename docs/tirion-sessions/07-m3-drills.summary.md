@@ -1,0 +1,1 @@
+All checks pass: typecheck is clean and all 207 tests pass. The git tests needed a run outside the sandbox. I'm writing the summary now.

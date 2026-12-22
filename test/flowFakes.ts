@@ -114,7 +114,7 @@ export function fakeFlowDeps(dir: string) {
       tirion: tirionResult(),
     })),
     test: vi.fn<FlowDeps["test"]>(async () => ({ passed: true, summary: "tests passed", tail: "" })),
-    publish: vi.fn(async () => ({ pr: pullRequest(), sha: "sha1", created: true })),
+    publish: vi.fn<FlowDeps["publish"]>(async () => ({ pr: pullRequest(), sha: "sha1", created: true })),
     awaitGate: vi.fn<FlowDeps["awaitGate"]>(async () => passingGate),
     github: {
       findPullRequest: vi.fn(async () => pullRequest()),

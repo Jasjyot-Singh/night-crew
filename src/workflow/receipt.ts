@@ -1,10 +1,12 @@
 import type { TrailEntry } from "../state/checkpoints.ts";
-import type { DiffStats, WorkItem } from "../types.ts";
+import type { Attempt, DiffStats, WorkItem } from "../types.ts";
 
 export interface ReceiptInput {
   item: WorkItem;
   ruleName: string;
   attempt: number;
+  /** The item's attempts so far; the ended ones before `attempt` are listed. */
+  attempts?: Attempt[];
   testSummary?: string;
   gateStatus?: string;
   newIssues?: number;
@@ -46,6 +48,17 @@ function resultLines(input: ReceiptInput): string[] {
   ];
 }
 
+function earlierLines({ attempt, attempts = [] }: ReceiptInput): string[] {
+  const lines = attempts
+    .filter((a) => a.n < attempt && a.endedAt)
+    .map(({ n, outcome, reason }) => {
+      // A reason may span lines, which would break the list.
+      const why = reason ? ` - ${reason.replace(/\s+/g, " ")}` : "";
+      return `- attempt ${n}: ${outcome ?? "unknown"}${why}`;
+    });
+  return lines.length > 0 ? ["**Earlier attempts**", ...lines, ""] : [];
+}
+
 /** The pull request comment that says what was fixed and how it was verified. */
 export function buildReceipt(input: ReceiptInput): string {
   const { item, ruleName, attempt, trail } = input;
@@ -57,6 +70,7 @@ export function buildReceipt(input: ReceiptInput): string {
     "**Issues**",
     ...item.issues.map((i) => `- line ${i.line ?? "?"}: ${i.message}`),
     "",
+    ...earlierLines(input),
     "**Verification**",
     ...resultLines(input),
     "",

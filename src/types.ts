@@ -54,6 +54,10 @@ export interface LedgerEntry {
   updatedAt: string;
 }
 
+/** The workflow's steps, in order. */
+export const STEPS = ["select", "prepare", "fix", "test", "gate", "handover"] as const;
+export type StepId = (typeof STEPS)[number];
+
 /** Result of one workflow step tool. A business failure is `failed`, not a thrown error. */
 export interface StepResult {
   ok: true;
