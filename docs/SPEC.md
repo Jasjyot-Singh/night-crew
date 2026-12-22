@@ -94,6 +94,7 @@ naming the field):
 
 Env (`.env`, never committed): `SONAR_TOKEN`, `SONAR_ORG` (overrides `sonar.organization` when
 set), `GITHUB_TOKEN` (optional: when absent, `github.ts` gets a token by running `gh auth token`),
+`GH_PATH` (optional path to the `gh` executable),
 `TIRION_PATH` (optional override for `tirion.command`).
 
 ## 3. Core types (`src/types.ts`)
@@ -122,10 +123,11 @@ export interface LedgerEntry { id: string; rule: string; file: string; issueKeys
 
 ### 4.1 Logger (`state/logger.ts`)
 - `createLogger({ dir = "runs", now = () => new Date() })` returns `log(event)` where `event` is
-  `{ agent, event, level?, item?, step?, attempt?, data? }`.
-- Each call appends one JSON line `{ ts, level, agent, event, item, step, attempt, data }` to
+  `{ agent, event, level?, item?, step?, attempt?, data?, message? }` (`message` is printed as it is
+  at the end of the readable line).
+- Each call appends one JSON line `{ ts, level, agent, event, item, step, attempt, data, message }` to
   `runs/<YYYY-MM-DD>.jsonl` and one readable line to `runs/<YYYY-MM-DD>.log`, e.g.
-  `[2026-12-23 03:12:07] fixer      tirion_done  item=javascript-S3504--lib-router-js step=3/6 attempt=1  cost=$0.04`.
+  `[2026-12-23 03:12:07] fixer      tirion_done  item=javascript-S3504--lib-router-js step=3/6 attempt=1  Tirion usage: est. $0.04 (subscription, not billed)`.
   The date in the filename is the local date when the process **started** (so a night stays in one
   file).
 - `startHeartbeat(log, everyMs, statusFn)` logs `heartbeat` with `statusFn()` data on an interval;
@@ -171,7 +173,9 @@ tree on timeout. Output capped at 1 MB per stream.
 
 ### 5.3 GitHub (`integrations/github.ts`)
 `createGitHubClient({ repo: "owner/name", token, fetchFn = fetch })`. Token: `GITHUB_TOKEN` or the
-output of `gh auth token`. Methods:
+output of `gh auth token`. `resolveGhPath(env, exists)` finds `gh`: `GH_PATH`, then `PATH`, then on
+Windows `C:\Program Files\GitHub CLI\gh.exe` and `%LOCALAPPDATA%\Programs\GitHub CLI\gh.exe`; when
+none exists it throws `GitHub CLI not found: install it or set GH_PATH / GITHUB_TOKEN`. Methods:
 - `findPullRequest(branch)`: GET `/repos/{repo}/pulls?head={owner}:{branch}&state=all` → first PR
   `{ number, url, state, draft, nodeId, headSha, merged }` or `undefined`.
 - `createPullRequest({ branch, base, title, body, draft })` (Night Crew passes `draft: false`:
@@ -307,16 +311,20 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
   `Tirion could not run: <error>`: the attempt is not used up, `counters.tirionCalls` is not
   increased, and the next `runItem` call resumes at the fix step. A run that did work (model steps
   > 0) without an acceptable change is a normal failed attempt.
-- `tirion_done` logs `ok`, `cost`, `modelSteps`, `durationMs` and, when present, `error` (first 300
-  chars).
+- `tirion_done` logs `ok`, `modelSteps`, `durationMs` and, when present, `error` (first 300
+  chars), with the cost line as its message. The cost is Tirion's estimate: when
+  `tirion.env.TIRION_BUILD_PROVIDER_PROFILE` is `claude_code` the line reads
+  `Tirion usage: est. $0.04 (subscription, not billed)`, otherwise `Tirion cost: est. $0.04`; an
+  unknown cost shows `unknown` in place of `est. $0.04`.
 - A gate timeout is not a failed fix: the `gate` step throws `quality gate still pending after N
   min`, so the attempt is not used up. The next `runItem` call resumes at the gate step (publish is
   idempotent, so it only polls again).
 - The receipt (`workflow/receipt.ts`) keeps the hidden marker and lists: rule key and name, file,
   each issue line and message, attempt number, test summary, gate status linking to
   `https://sonarcloud.io/summary/new_code?id=<projectKey>&pullRequest=<n>`, number of new issues,
-  diff stats (+/− lines), Tirion cost when known, and the step trail from `checkpoints.jsonl`
-  (step names with times, including `resume` events, which are appended to that file). A new
+  diff stats (+/− lines), the cost line, and the step trail from `checkpoints.jsonl`
+  (step names with times, including `resume` events, which are appended to that file, and `handover`
+  itself with the time the receipt is written). A new
   attempt drops the saved checkpoint but keeps the trail.
 - `runItem(item, deps)`: loops attempts 1..`maxAttempts`. Before each attempt: if a saved
   checkpoint exists for the item, call `runner.resume(workflow, { input }, { checkpoint })` and log

@@ -37,7 +37,7 @@ import {
 import { endAttempt, setStatus, startAttempt, upsertEntry, type Ledger } from "../state/ledger.ts";
 import type { Log } from "../state/logger.ts";
 import type { DiffStats, LedgerEntry, StepResult, WorkItem } from "../types.ts";
-import { buildReceipt, receiptMarker } from "./receipt.ts";
+import { buildReceipt, costLine, receiptMarker } from "./receipt.ts";
 
 export const STEPS = ["select", "prepare", "fix", "test", "gate", "handover"] as const;
 type StepId = (typeof STEPS)[number];
@@ -68,6 +68,8 @@ export interface FlowDeps {
   >;
   getRule: SonarClient["getRule"];
   sonarProjectKey: string;
+  /** Tirion's cost is only an estimate under a subscription. */
+  subscription: boolean;
   /** Aborted to stop cleanly after the step in flight. */
   drain?: AbortSignal;
   /** Asked between steps; a true answer must also abort `drain`. */
@@ -160,10 +162,9 @@ async function callFix(deps: FlowDeps, input: FixInput): Promise<FixResult> {
 }
 
 function tirionDoneData(ok: boolean, tirion: TirionResult): Record<string, unknown> {
-  const { costUsd, modelSteps, durationMs, error } = tirion;
+  const { modelSteps, durationMs, error } = tirion;
   return {
     ok,
-    cost: costUsd === undefined ? "unknown" : `$${costUsd.toFixed(2)}`,
     modelSteps: modelSteps ?? "unknown",
     durationMs,
     ...(error ? { error: error.slice(0, MAX_ERROR) } : {}),
@@ -181,7 +182,9 @@ const fixStep: StepFn = async (state, { item, deps }) => {
   const result = await callFix(deps, input);
   const { costUsd } = result.tirion;
   const data = tirionDoneData(result.ok, result.tirion);
-  deps.log({ agent: "fixer", event: "tirion_done", item: item.id, step: 3, attempt: state.n, data });
+  const message = costLine(costUsd, deps.subscription);
+  const event = { agent: "fixer", event: "tirion_done", item: item.id, step: 3, attempt: state.n };
+  deps.log({ ...event, data, message });
   if (couldNotRun(result)) throw unavailable(deps, failureText(result.tirion));
   const next = { ...state, diff: result.diff, costUsd };
   if (result.ok) return next;
@@ -226,6 +229,9 @@ async function handOverPullRequest(state: FlowState, context: Context): Promise<
   const pr = await deps.github.findPullRequest(item.branch);
   if (!pr) throw new Error(`No pull request for branch ${item.branch}`);
   const { name } = await deps.getRule(item.rule);
+  const trail = readTrail(deps.checkpointDir(item.id)).filter((e) => e.name !== "input");
+  // This step is checkpointed only after it returns, so the trail does not have it yet.
+  trail.push({ name: "handover", at: new Date().toISOString() });
   const receipt = buildReceipt({
     ...state,
     item,
@@ -233,7 +239,8 @@ async function handOverPullRequest(state: FlowState, context: Context): Promise<
     attempt: state.n,
     projectKey: deps.sonarProjectKey,
     pr: pr.number,
-    trail: readTrail(deps.checkpointDir(item.id)).filter((e) => e.name !== "input"),
+    subscription: deps.subscription,
+    trail,
   });
   await deps.github.upsertComment(pr.number, receiptMarker(item.id), receipt);
   await deps.github.updatePullRequest(pr.number, { title: pullRequestTitle(name, item.file) });

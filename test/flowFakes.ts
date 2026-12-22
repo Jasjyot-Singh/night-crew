@@ -126,5 +126,6 @@ export function fakeFlowDeps(dir: string) {
     },
     getRule: vi.fn(async () => rule),
     sonarProjectKey: "me_target",
+    subscription: true,
   } satisfies FlowDeps;
 }

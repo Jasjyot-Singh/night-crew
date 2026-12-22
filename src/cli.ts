@@ -25,6 +25,7 @@ import { loadLedger, saveLedger, type Ledger } from "./state/ledger.ts";
 import { createLogger, type Log } from "./state/logger.ts";
 import type { SonarIssue } from "./types.ts";
 import { runItem, type FlowDeps } from "./workflow/issueFlow.ts";
+import { isSubscription } from "./workflow/receipt.ts";
 
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
 const PREVIEW_LIMIT = 15;
@@ -214,6 +215,7 @@ function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
     github,
     getRule: sonar.getRule,
     sonarProjectKey: config.sonar.projectKey,
+    subscription: isSubscription(tirion.env),
     drain: stopper.signal,
     shouldStop: stopper.shouldStop,
   };

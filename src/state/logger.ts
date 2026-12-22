@@ -9,6 +9,8 @@ export interface LogEvent {
   step?: number;
   attempt?: number;
   data?: Record<string, unknown>;
+  /** Text for people, printed as it is at the end of the readable line. */
+  message?: string;
 }
 
 export type Log = (event: LogEvent) => void;
@@ -38,7 +40,7 @@ function formatLine(event: LogEvent, at: Date): string {
   ].filter(Boolean);
   const data = Object.entries(event.data ?? {}).map(([k, v]) => `${k}=${formatValue(v)}`);
   const head = `[${localDate(at)} ${localTime(at)}] ${event.agent.padEnd(10)} ${event.event.padEnd(12)}`;
-  const details = [context.join(" "), data.join(" ")].filter(Boolean).join("  ");
+  const details = [context.join(" "), data.join(" "), event.message].filter(Boolean).join("  ");
   return `${head} ${details}`.trimEnd();
 }
 
@@ -48,8 +50,9 @@ export function createLogger({ dir = "runs", now = () => new Date() } = {}): Log
   mkdirSync(dir, { recursive: true });
   return (event) => {
     const at = now();
-    const { agent, level = "info", item, step, attempt, data } = event;
-    const record = { ts: at.toISOString(), level, agent, event: event.event, item, step, attempt, data };
+    const { agent, level = "info", item, step, attempt, data, message } = event;
+    const context = { item, step, attempt, data, message };
+    const record = { ts: at.toISOString(), level, agent, event: event.event, ...context };
     const line = formatLine(event, at);
     appendFileSync(join(dir, `${day}.jsonl`), `${JSON.stringify(record)}\n`);
     appendFileSync(join(dir, `${day}.log`), `${line}\n`);

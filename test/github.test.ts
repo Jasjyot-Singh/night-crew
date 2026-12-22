@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGitHubClient, resolveGitHubToken } from "../src/integrations/github.ts";
+import { createGitHubClient, resolveGhPath, resolveGitHubToken } from "../src/integrations/github.ts";
 import { fakeFetch, fixture, json, type Call } from "./fakeFetch.ts";
 
 function client(answer: (call: Call) => Response) {
@@ -204,13 +204,55 @@ describe("resolveGitHubToken", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("falls back to gh auth token", async () => {
+  const env = { PATH: "/usr/bin" };
+  const anywhere = () => true;
+
+  it("falls back to gh auth token with the resolved gh", async () => {
     const run = result(0, "from-gh\n");
-    expect(await resolveGitHubToken({}, run)).toBe("from-gh");
-    expect(run).toHaveBeenCalledWith("gh", ["auth", "token"], expect.anything());
+    expect(await resolveGitHubToken(env, run, anywhere, "linux")).toBe("from-gh");
+    expect(run).toHaveBeenCalledWith("/usr/bin/gh", ["auth", "token"], expect.anything());
   });
 
   it("fails when gh has no login", async () => {
-    await expect(resolveGitHubToken({}, result(1, ""))).rejects.toThrow("No GitHub token");
+    const token = resolveGitHubToken(env, result(1, ""), anywhere, "linux");
+    await expect(token).rejects.toThrow("No GitHub token");
+  });
+
+  it("does not run anything when gh is missing", async () => {
+    const run = result(0, "x");
+    const token = resolveGitHubToken(env, run, () => false, "linux");
+    await expect(token).rejects.toThrow("GitHub CLI not found");
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveGhPath", () => {
+  const programFiles = "C:\\Program Files\\GitHub CLI\\gh.exe";
+  const localApp = "C:\\Users\\me\\AppData\\Local\\Programs\\GitHub CLI\\gh.exe";
+  const env = {
+    GH_PATH: "D:\\tools\\gh.exe",
+    Path: 'C:\\Windows;;"C:\\bin"',
+    LOCALAPPDATA: "C:\\Users\\me\\AppData\\Local",
+  };
+  const only =
+    (...paths: string[]) =>
+    (path: string) =>
+      paths.includes(path);
+
+  it.each([
+    ["GH_PATH", [env.GH_PATH, "C:\\bin\\gh.exe"], env.GH_PATH],
+    ["PATH", ["C:\\bin\\gh.exe", programFiles], "C:\\bin\\gh.exe"],
+    ["Program Files", [programFiles, localApp], programFiles],
+    ["LOCALAPPDATA", [localApp], localApp],
+  ])("finds gh through %s", (_, present, expected) => {
+    expect(resolveGhPath(env, only(...present), "win32")).toBe(expected);
+  });
+
+  it("searches only PATH outside Windows", () => {
+    const posixEnv = { PATH: "/a:/b" };
+    expect(resolveGhPath(posixEnv, only("/b/gh"), "linux")).toBe("/b/gh");
+    expect(() => resolveGhPath(posixEnv, only(programFiles), "linux")).toThrow(
+      "GitHub CLI not found: install it or set GH_PATH / GITHUB_TOKEN",
+    );
   });
 });

@@ -42,6 +42,14 @@ describe("createLogger", () => {
     });
   });
 
+  it("prints a message as it is after the data", () => {
+    const log = createLogger({ dir: temp(), now: () => new Date(2026, 11, 23, 3, 12, 7) });
+    log({ agent: "fixer", event: "tirion_done", data: { ok: true }, message: "Tirion cost: unknown" });
+    expect(readFileSync(join(temp(), "2026-12-23.log"), "utf8")).toBe(
+      "[2026-12-23 03:12:07] fixer      tirion_done  ok=true  Tirion cost: unknown\n",
+    );
+  });
+
   it("keeps the start date in the file name past midnight", () => {
     let at = new Date(2026, 11, 23, 23, 59);
     const log = createLogger({ dir: temp(), now: () => at });

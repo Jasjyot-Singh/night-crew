@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReceipt } from "../src/workflow/receipt.ts";
+import { buildReceipt, costLine, isSubscription } from "../src/workflow/receipt.ts";
 import { workItem } from "./flowFakes.ts";
 
 const item = workItem("lib/a.js", 2);
@@ -9,6 +9,7 @@ const base = {
   attempt: 2,
   projectKey: "me_target",
   pr: 7,
+  subscription: false,
   trail: [{ name: "select", at: "2026-12-23T01:00:00.000Z" }],
 };
 
@@ -32,16 +33,41 @@ describe("buildReceipt", () => {
       "[OK](https://sonarcloud.io/summary/new_code?id=me_target&pullRequest=7)",
       "- New issues: 0",
       "+3 / −2 lines",
-      "- Tirion cost: $0.50",
+      "- Tirion cost: est. $0.50",
       "- 2026-12-23T01:00:00.000Z select",
     ]) {
       expect(body).toContain(part);
     }
   });
 
-  it("leaves out an unknown cost", () => {
+  it("says when the cost and the diff are unknown", () => {
     const body = buildReceipt(base);
-    expect(body).not.toContain("Tirion cost");
+    expect(body).toContain("- Tirion cost: unknown");
     expect(body).toContain("- Diff: unknown");
+  });
+
+  it("does not present subscription usage as billed", () => {
+    const body = buildReceipt({ ...base, subscription: true, costUsd: 0.04 });
+    expect(body).toContain("- Tirion usage: est. $0.04 (subscription, not billed)");
+    expect(body).not.toContain("Tirion cost");
+  });
+});
+
+describe("costLine", () => {
+  it.each([
+    [0.04, true, "Tirion usage: est. $0.04 (subscription, not billed)"],
+    [undefined, true, "Tirion usage: unknown (subscription, not billed)"],
+    [0.04, false, "Tirion cost: est. $0.04"],
+    [undefined, false, "Tirion cost: unknown"],
+  ])("words a cost of %s (subscription: %s)", (cost, subscription, expected) => {
+    expect(costLine(cost, subscription)).toBe(expected);
+  });
+});
+
+describe("isSubscription", () => {
+  it("is true only for the claude_code provider", () => {
+    expect(isSubscription({ TIRION_BUILD_PROVIDER_PROFILE: "claude_code" })).toBe(true);
+    expect(isSubscription({ TIRION_BUILD_PROVIDER_PROFILE: "openai" })).toBe(false);
+    expect(isSubscription({})).toBe(false);
   });
 });

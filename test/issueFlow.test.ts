@@ -36,9 +36,14 @@ describe("runItem", () => {
       expect.stringContaining("Night Crew receipt"),
     );
     const [[, , body]] = deps.github.upsertComment.mock.calls;
-    for (const part of ["tests passed", "+1 / −1 lines", "$0.04", "New issues: 0", " gate\n"]) {
+    const usage = "Tirion usage: est. $0.04 (subscription, not billed)";
+    for (const part of ["tests passed", "+1 / −1 lines", usage, "New issues: 0", " gate\n"]) {
       expect(`${body}\n`).toContain(part);
     }
+    expect(body).toMatch(/- \d{4}-\d\d-\d\dT[\d:.]+Z handover$/);
+    expect(events(deps)).toContainEqual(
+      expect.objectContaining({ event: "tirion_done", message: usage }),
+    );
     expect(deps.github.addLabels).toHaveBeenCalledWith(7, ["night-crew"]);
     expect(deps.ledger.entries[item.id]).toMatchObject({
       status: "ready",

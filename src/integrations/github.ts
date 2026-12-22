@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { posix, win32 } from "node:path";
 import { createRequester, HttpError, type FetchFn, type Sleep, type TokenSource } from "./http.ts";
 import type { runCommand } from "./exec.ts";
 
@@ -86,14 +88,46 @@ const MARK_READY = `mutation($id: ID!) {
   markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } }
 }`;
 
+const GH_NOT_FOUND = "GitHub CLI not found: install it or set GH_PATH / GITHUB_TOKEN";
+
+/** Where `gh` may be, best first. */
+function ghCandidates(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string[] {
+  const windows = platform === "win32";
+  const path = windows ? win32 : posix;
+  const dirs = (env.PATH ?? env.Path ?? "")
+    .split(path.delimiter)
+    .map((dir) => dir.replaceAll('"', ""))
+    .filter(Boolean);
+  // A terminal opened before gh was installed does not have it on its PATH yet.
+  if (windows) {
+    dirs.push("C:\\Program Files\\GitHub CLI");
+    if (env.LOCALAPPDATA) dirs.push(path.join(env.LOCALAPPDATA, "Programs", "GitHub CLI"));
+  }
+  const found = dirs.map((dir) => path.join(dir, windows ? "gh.exe" : "gh"));
+  return env.GH_PATH ? [env.GH_PATH, ...found] : found;
+}
+
+/** `GH_PATH`, then `gh` on PATH, then the usual Windows install folders. */
+export function resolveGhPath(
+  env: NodeJS.ProcessEnv,
+  exists: (path: string) => boolean,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const found = ghCandidates(env, platform).find((candidate) => exists(candidate));
+  if (!found) throw new Error(GH_NOT_FOUND);
+  return found;
+}
+
 /** `GITHUB_TOKEN` when set, else the token of the GitHub CLI's login. */
 export async function resolveGitHubToken(
   env: NodeJS.ProcessEnv,
   run: typeof runCommand,
+  exists: (path: string) => boolean = existsSync,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<string> {
   const fromEnv = env.GITHUB_TOKEN?.trim();
   if (fromEnv) return fromEnv;
-  const result = await run("gh", ["auth", "token"], {
+  const result = await run(resolveGhPath(env, exists, platform), ["auth", "token"], {
     cwd: process.cwd(),
     timeoutMs: TOKEN_TIMEOUT_MS,
     // gh itself honours GH_TOKEN, which child processes otherwise do not get.

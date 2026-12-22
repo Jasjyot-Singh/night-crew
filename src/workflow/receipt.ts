@@ -12,11 +12,24 @@ export interface ReceiptInput {
   pr: number;
   diff?: DiffStats;
   costUsd?: number;
+  /** Tirion runs on a subscription, so its cost is an estimate that nobody is billed. */
+  subscription: boolean;
   commit?: string;
   trail: TrailEntry[];
 }
 
 export const receiptMarker = (itemId: string): string => `<!-- nightcrew:${itemId} -->`;
+
+export const isSubscription = (tirionEnv: Record<string, string>): boolean =>
+  tirionEnv.TIRION_BUILD_PROVIDER_PROFILE === "claude_code";
+
+/** Says what a Tirion run cost, for the receipt and the log. */
+export function costLine(costUsd: number | undefined, subscription: boolean): string {
+  const amount = costUsd === undefined ? "unknown" : `est. $${costUsd.toFixed(2)}`;
+  return subscription
+    ? `Tirion usage: ${amount} (subscription, not billed)`
+    : `Tirion cost: ${amount}`;
+}
 
 function resultLines(input: ReceiptInput): string[] {
   const { projectKey, pr, diff, costUsd } = input;
@@ -28,7 +41,7 @@ function resultLines(input: ReceiptInput): string[] {
     `- Quality gate: [${input.gateStatus ?? "unknown"}](${link})`,
     `- New issues: ${input.newIssues ?? "unknown"}`,
     `- Diff: ${size}`,
-    ...(costUsd === undefined ? [] : [`- Tirion cost: $${costUsd.toFixed(2)}`]),
+    `- ${costLine(costUsd, input.subscription)}`,
     `- Commit: ${input.commit ?? "unknown"}`,
   ];
 }
