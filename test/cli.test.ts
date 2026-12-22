@@ -27,6 +27,17 @@ describe("parseCli", () => {
     expect(() => parseCli(["report", "--since", "yesterday"])).toThrow("Usage");
   });
 
+  it("reads the dashboard options", () => {
+    expect(parseCli(["dashboard", "--port", "5000", "--export", "out.html"])).toMatchObject({
+      command: "dashboard",
+      port: 5000,
+      exportTo: "out.html",
+    });
+    for (const port of ["0", "1.5", "70000"]) {
+      expect(() => parseCli(["dashboard", "--port", port])).toThrow("Usage");
+    }
+  });
+
   it("reads a decision", () => {
     expect(parseCli(["decide", "7", "rejected"])).toMatchObject({
       command: "decide",

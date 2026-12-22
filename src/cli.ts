@@ -7,6 +7,7 @@ import { awaitGate, publish, runTests } from "./agents/gatekeeper.ts";
 import { countByRule, groupIssues, scout } from "./agents/scout.ts";
 import { adviseFrom, triage, type TriageInput, type TriageResult } from "./agents/triage.ts";
 import { loadConfig, type Config } from "./config.ts";
+import { createStateReader, exportSnapshot, loadPage, startDashboard } from "./dashboard/server.ts";
 import { readDrills } from "./drills.ts";
 import { runCommand } from "./integrations/exec.ts";
 import * as git from "./integrations/git.ts";
@@ -31,6 +32,7 @@ import { loadLedger, saveLedger, type Ledger } from "./state/ledger.ts";
 import { createLogger, withListener, type Log } from "./state/logger.ts";
 import {
   guardMemory,
+  openShiftMemory,
   startShiftMemory,
   type Decision,
   type ShiftMemory,
@@ -42,11 +44,14 @@ import { isSubscription } from "./workflow/receipt.ts";
 
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
 const PREVIEW_LIMIT = 15;
+const DASHBOARD_PORT = 4321;
+const MAX_PORT = 65_535;
 const STATE_DIR = "state";
 const STOP_FILE = "STOP";
 const USAGE =
   "Usage: node src/cli.ts once [--limit N] [--item <id>] | run [--hours H] [--new] | scout | " +
-  "status | report [--since ISO] [--send] | notify-test | decide <pr> merged|rejected | bot";
+  "status | report [--since ISO] [--send] | notify-test | decide <pr> merged|rejected | bot | " +
+  "dashboard [--port 4321] [--export <file>]";
 const COMMANDS = [
   "once",
   "run",
@@ -56,6 +61,7 @@ const COMMANDS = [
   "notify-test",
   "decide",
   "bot",
+  "dashboard",
 ] as const;
 const DECISIONS: Decision[] = ["merged", "rejected"];
 const TEST_MESSAGE = "🌙 Night Crew: test message";
@@ -72,6 +78,9 @@ export interface CliArgs {
   fresh?: boolean;
   pr?: number;
   decision?: Decision;
+  port?: number;
+  /** `dashboard --export`: the file of the static snapshot. */
+  exportTo?: string;
 }
 
 function positive(name: string, value: string | undefined): number | undefined {
@@ -79,6 +88,14 @@ function positive(name: string, value: string | undefined): number | undefined {
   const number = Number(value);
   if (!(number > 0)) throw new Error(`--${name} must be a positive number. ${USAGE}`);
   return number;
+}
+
+function portNumber(value: string | undefined): number | undefined {
+  const port = positive("port", value);
+  if (port !== undefined && (!Number.isInteger(port) || port > MAX_PORT)) {
+    throw new Error(`--port must be a port number. ${USAGE}`);
+  }
+  return port;
 }
 
 function isoDate(name: string, value: string | undefined): Date | undefined {
@@ -107,6 +124,8 @@ export function parseCli(argv: string[]): CliArgs {
       since: { type: "string" },
       send: { type: "boolean" },
       new: { type: "boolean" },
+      port: { type: "string" },
+      export: { type: "string" },
     },
   });
   const [command, ...rest] = positionals;
@@ -121,6 +140,8 @@ export function parseCli(argv: string[]): CliArgs {
     since: isoDate("since", values.since),
     send: values.send,
     fresh: values.new,
+    port: portNumber(values.port),
+    exportTo: values.export,
   };
 }
 
@@ -418,6 +439,18 @@ async function bot(): Promise<void> {
   }
 }
 
+/** Serves the live dashboard, or writes one static snapshot of it. It only reads. */
+async function dashboard({ port = DASHBOARD_PORT, exportTo }: CliArgs): Promise<void> {
+  const read = createStateReader({ config: loadConfig(), memory: openShiftMemory() });
+  if (exportTo !== undefined) {
+    await exportSnapshot(exportTo, loadPage(), read);
+    console.log(`Snapshot written to ${exportTo}`);
+    return;
+  }
+  await startDashboard({ port, page: loadPage(), read });
+  console.log(`Dashboard on http://127.0.0.1:${port} (Ctrl+C to stop)`);
+}
+
 async function work(args: CliArgs): Promise<void> {
   const config = loadConfig();
   const fileLog = createLogger();
@@ -488,6 +521,8 @@ export async function main(argv: string[]): Promise<void> {
     console.log(await decide(args, loadLedger(), await startShiftMemory(createLogger())));
   } else if (args.command === "bot") {
     await bot();
+  } else if (args.command === "dashboard") {
+    await dashboard(args);
   } else {
     await work(args);
   }

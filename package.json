@@ -15,6 +15,7 @@
     "notify-test": "node src/cli.ts notify-test",
     "decide": "node src/cli.ts decide",
     "bot": "node src/cli.ts bot",
+    "dashboard": "node src/cli.ts dashboard",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"

@@ -44,7 +44,7 @@ function trackPoints({ successes, rejections }: RuleStats): Points {
   return [5, "No track record for this rule yet"];
 }
 
-function levelOf(score: number): TrustLevel {
+export function levelOf(score: number): TrustLevel {
   if (score >= 80) return "high";
   return score >= 60 ? "medium" : "low";
 }

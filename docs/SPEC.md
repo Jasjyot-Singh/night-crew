@@ -30,7 +30,7 @@ This file is the source of truth for the implementation. Build exactly this.
 
 ```
 src/
-  cli.ts                  # entry: `run`, `once`, `scout`, `status`, `report`, `notify-test`, `bot`
+  cli.ts                  # entry: `run`, `once`, `scout`, `status`, `report`, `notify-test`, `bot`, `dashboard`
   config.ts               # load + validate nightcrew.config.json and env
   types.ts                # shared types (Issue, WorkItem, LedgerEntry, StepResult, ...)
   state/logger.ts         # runs/<date>.jsonl + runs/<date>.log + heartbeat
@@ -50,6 +50,9 @@ src/
   agents/fixer.ts         # prompt building + Tirion call + diff guard
   agents/gatekeeper.ts    # tests, push, PR, gate polling, verdict
   agents/reporter.ts      # morning report
+  dashboard/data.ts       # the dashboard's JSON (pure)
+  dashboard/server.ts     # local HTTP server and snapshot export
+  dashboard/page.html     # the self-contained page
   workflow/issueFlow.ts   # the 6-step Omega workflow for one work item
   workflow/receipt.ts     # the PR receipt comment
   loop/nightly.ts         # cycles, budgets, STOP file, heartbeat
@@ -380,6 +383,7 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
     preview: number of items that would be queued, the first 15 ids with issue counts, and skipped
     items counted by reason (no changes; without a clone nothing counts as recently changed).
   - `node src/cli.ts status` — print ledger summary.
+  - `node src/cli.ts dashboard [--port 4321] [--export <file>]` — the live dashboard (section 13).
   - `node src/cli.ts decide <pr> merged|rejected` — record a human decision in Shift Memory.
 - `package.json` scripts: `start` (`node src/cli.ts run`), `once`, `scout`, `status`,
   `test` (`vitest run`), `coverage` (`vitest run --coverage`), `typecheck` (`tsc --noEmit`).
@@ -520,3 +524,24 @@ Uses: triage queues a rule last after ≥ 2 failures with no success and skips i
 `rejected by a human before` after a rejection; the fixer prompt shows earlier fixes; the Trust
 Score uses `ruleStats`. A memory error never stops a fix: it logs `memory_failed` (warn) and goes
 on as if nothing were known. `decide` is the exception and reports the error.
+
+## 13. Live dashboard (`dashboard/`)
+
+`node src/cli.ts dashboard [--port 4321]` serves a read-only view of the shift on `127.0.0.1` only,
+with `node:http` and one self-contained page (inline CSS and JS, nothing loaded from elsewhere).
+
+- `GET /` is `dashboard/page.html` (read at start); `GET /api/state` is the JSON, read fresh from
+  `state/`, `runs/` and the `STOP` file on every request. Anything else is a 404. A file that cannot
+  be read (for example half-written) is answered with its last good read (empty before the first).
+- `dashboard --export <file>` writes the page with the JSON embedded; it then does not poll.
+- `dashboardData({ ledger, events, shift, memoryStats, now, budgets, heartbeatMinutes, paused,
+  stopped })` (`dashboard/data.ts`, pure) returns: `shift` (started, ends, hours unattended,
+  paused, stopped, ended), `heartbeat` (interval, last, alive), `counters` (Tirion calls and PRs
+  with their budgets), `statusCounts`, `current` (the item in progress and its step), `items`,
+  `events` (the last 200 non-heartbeat ones, newest first, with their level), `heartbeats`,
+  `restarts` (`restart_detected`, `resume`, `shift_resumed`) and `memory` (successes, failures and
+  rejections per rule, for the allowed rules with a record and the rules in the ledger).
+- Events are read with `readEvents` since the shift in `state/shift.json` started; without one, as
+  for the report. Hours unattended end at `shift_end`, and never pass the planned end.
+- The page polls every 5 s. The heartbeat dot is red when the last heartbeat is older than twice
+  `loop.heartbeatMinutes`, or when there is none. Data reaches the DOM only through `textContent`.
