@@ -391,7 +391,7 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
     preview: number of items that would be queued, the first 15 ids with issue counts, and skipped
     items counted by reason (no changes; without a clone nothing counts as recently changed).
   - `node src/cli.ts status` — print ledger summary.
-  - `node src/cli.ts dashboard [--port 4321] [--export <file>]` — the live dashboard (section 13).
+  - `node src/cli.ts dashboard [--port 4321] [--export <name.html>]` — the live dashboard (section 13).
   - `node src/cli.ts decide <pr> merged|rejected` — record a human decision in Shift Memory.
 - `package.json` scripts: `start` (`node src/cli.ts run`), `once`, `scout`, `status`,
   `test` (`vitest run`), `coverage` (`vitest run --coverage`), `typecheck` (`tsc --noEmit`).
@@ -546,7 +546,12 @@ with `node:http` and one self-contained page (inline CSS and JS, nothing loaded 
 - `GET /` is `dashboard/page.html` (read at start); `GET /api/state` is the JSON, read fresh from
   `state/`, `runs/` and the `STOP` file on every request. Anything else is a 404. A file that cannot
   be read (for example half-written) is answered with its last good read (empty before the first).
-- `dashboard --export <file>` writes the page with the JSON embedded; it then does not poll.
+- `dashboard --export <name.html>` writes the page with the JSON embedded to `exports/<name>` in the
+  repository (the folder is created and git-ignored); the page then does not poll. The argument is not
+  a path: only its `basename` is used, which must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.html$`,
+  else the CLI reports an error. It is checked where the command line is parsed.
+- Writers (`writeTextAtomic`, `writeJsonAtomic`) get only constant paths, or paths built from
+  constants, `safeId` values and file names checked as above.
 - `dashboardData({ ledger, events, shift, memoryStats, now, budgets, heartbeatMinutes, paused,
   stopped })` (`dashboard/data.ts`, pure) returns: `shift` (started, ends, hours unattended,
   paused, stopped, ended), `heartbeat` (interval, last, alive), `counters` (Tirion calls and PRs

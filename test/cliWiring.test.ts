@@ -148,16 +148,23 @@ describe("read-only commands", () => {
     await expect(main(["scout"])).rejects.toThrow("SONAR_TOKEN is not set");
   });
 
-  it("refuses to export a snapshot outside the repository", async () => {
-    await expect(main(["dashboard", "--export", "../escape.html"])).rejects.toThrow(
-      "--export must stay inside the repository",
-    );
+  it("keeps a snapshot inside exports/", async () => {
+    await main(["dashboard", "--export", "../escape.html"]);
+    expect(existsSync(join("exports", "escape.html"))).toBe(true);
     expect(existsSync("../escape.html")).toBe(false);
+  });
+
+  it("refuses an export name that is not an HTML file", async () => {
+    await expect(main(["dashboard", "--export", "notes.txt"])).rejects.toThrow(
+      "--export must be a file name",
+    );
+    expect(existsSync("exports")).toBe(false);
   });
 
   it("writes a snapshot of the dashboard, or serves it", async () => {
     await main(["dashboard", "--export", "snapshot.html"]);
-    expect(existsSync("snapshot.html")).toBe(true);
+    expect(existsSync(join("exports", "snapshot.html"))).toBe(true);
+    expect(output()).toContain(`Snapshot written to ${join("exports", "snapshot.html")}`);
     expect(fakes.startDashboard).not.toHaveBeenCalled();
     await main(["dashboard", "--port", "5000"]);
     expect(fakes.startDashboard).toHaveBeenCalledWith(expect.objectContaining({ port: 5000 }));

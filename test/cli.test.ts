@@ -38,6 +38,21 @@ describe("parseCli", () => {
     }
   });
 
+  it("keeps only the file name of --export", () => {
+    for (const value of ["../../out.html", "/tmp/out.html", "a/b/out.html"]) {
+      expect(parseCli(["dashboard", "--export", value]).exportTo, value).toBe("out.html");
+    }
+    const longest = `${"a".repeat(100)}.html`;
+    expect(parseCli(["dashboard", "--export", longest]).exportTo).toBe(longest);
+  });
+
+  it.each(["", "..", "out", "out.htm", "out.HTML", ".html", ".a.html", "-a.html", "a b.html", `${"a".repeat(101)}.html`])(
+    "rejects the export name %j",
+    (value) => {
+      expect(() => parseCli(["dashboard", `--export=${value}`])).toThrow("--export must be a file name");
+    },
+  );
+
   it("reads a decision", () => {
     expect(parseCli(["decide", "7", "rejected"])).toMatchObject({
       command: "decide",

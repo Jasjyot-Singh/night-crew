@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fix } from "./agents/fixer.ts";
 import { publishReport } from "./agents/reporter.ts";
@@ -51,10 +51,12 @@ const DASHBOARD_PORT = 4321;
 const MAX_PORT = 65_535;
 const STATE_DIR = "state";
 const STOP_FILE = "STOP";
+const EXPORT_DIR = "exports";
+const EXPORT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.html$/;
 const USAGE =
   "Usage: node src/cli.ts once [--limit N] [--item <id>] | run [--hours H] [--new] | scout | " +
   "status | report [--since ISO] [--send] | notify-test | decide <pr> merged|rejected | bot | " +
-  "dashboard [--port 4321] [--export <file>]";
+  "dashboard [--port 4321] [--export <name.html>]";
 const COMMANDS = [
   "once",
   "run",
@@ -82,7 +84,7 @@ export interface CliArgs {
   pr?: number;
   decision?: Decision;
   port?: number;
-  /** `dashboard --export`: the file of the static snapshot. */
+  /** `dashboard --export`: the checked file name of the static snapshot in `exports/`. */
   exportTo?: string;
 }
 
@@ -117,15 +119,14 @@ function itemArg(value: string | undefined): string | undefined {
   }
 }
 
-/** A snapshot may only be written inside the repository, `workspace/` included. */
-function exportTarget(file: string): string {
-  try {
-    return within(process.cwd(), file);
-  } catch (error) {
-    throw new Error(`--export must stay inside the repository or workspace/: ${file}`, {
-      cause: error,
-    });
+/** Only the last part of the argument is kept, so it cannot choose the folder. */
+function exportName(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const name = basename(value);
+  if (!EXPORT_NAME.test(name)) {
+    throw new Error(`--export must be a file name such as snapshot.html. ${USAGE}`);
   }
+  return name;
 }
 
 function decisionArgs(rest: string[]): Pick<CliArgs, "pr" | "decision"> {
@@ -164,7 +165,7 @@ export function parseCli(argv: string[]): CliArgs {
     send: values.send,
     fresh: values.new,
     port: portNumber(values.port),
-    exportTo: values.export,
+    exportTo: exportName(values.export),
   };
 }
 
@@ -472,8 +473,9 @@ async function bot(): Promise<void> {
 async function dashboard({ port = DASHBOARD_PORT, exportTo }: CliArgs): Promise<void> {
   const read = createStateReader({ config: loadConfig(), memory: openShiftMemory() });
   if (exportTo !== undefined) {
-    await exportSnapshot(exportTarget(exportTo), loadPage(), read);
-    console.log(`Snapshot written to ${exportTo}`);
+    const path = join(EXPORT_DIR, exportTo);
+    await exportSnapshot(path, loadPage(), read);
+    console.log(`Snapshot written to ${path}`);
     return;
   }
   await startDashboard({ port, page: loadPage(), read });

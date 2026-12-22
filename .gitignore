@@ -3,5 +3,6 @@ node_modules/
 workspace/
 /state/
 coverage/
+exports/
 dist/
 *.log.tmp
