@@ -1,0 +1,161 @@
+import { describe, expect, it, vi } from "vitest";
+import { createGitHubClient, resolveGitHubToken } from "../src/integrations/github.ts";
+import { fakeFetch, fixture, json, type Call } from "./fakeFetch.ts";
+
+function client(answer: (call: Call) => Response) {
+  const { fetchFn, calls } = fakeFetch(answer);
+  const sleep = vi.fn(async () => {});
+  const github = createGitHubClient({ repo: "me/target", token: "gh-secret", fetchFn, sleep });
+  return { github, calls, sleep };
+}
+
+const sent = (calls: Call[]) => calls.map((c) => [c.method, c.url.pathname, c.body]);
+
+const pullRequest = {
+  number: 7,
+  url: "https://github.com/me/target/pull/7",
+  state: "open",
+  draft: true,
+  nodeId: "PR_kwDOabc",
+  headSha: "abc123",
+  merged: false,
+};
+
+describe("pull requests", () => {
+  it("finds the pull request of a branch with the required headers", async () => {
+    const { github, calls } = client(() => json(fixture("github-pulls")));
+    expect(await github.findPullRequest("nightshift/x")).toEqual(pullRequest);
+    expect(calls[0].url.href).toBe(
+      "https://api.github.com/repos/me/target/pulls?head=me%3Anightshift%2Fx&state=all",
+    );
+    expect(calls[0].headers).toEqual({
+      Authorization: "Bearer gh-secret",
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "night-crew",
+    });
+  });
+
+  it("returns undefined when there is none", async () => {
+    const { github } = client(() => json([]));
+    expect(await github.findPullRequest("b")).toBeUndefined();
+  });
+
+  it("creates a draft", async () => {
+    const [raw] = fixture("github-pulls") as unknown[];
+    const { github, calls } = client(() => json(raw, 201));
+    const input = { branch: "b", base: "main", title: "t", body: "text", draft: true };
+    expect(await github.createPullRequest(input)).toEqual(pullRequest);
+    expect(sent(calls)).toEqual([
+      [
+        "POST",
+        "/repos/me/target/pulls",
+        { head: "b", base: "main", title: "t", body: "text", draft: true },
+      ],
+    ]);
+  });
+
+  it("marks ready for review through GraphQL", async () => {
+    const { github, calls } = client(() => json({ data: {} }));
+    await github.markReadyForReview("PR_1");
+    expect(calls[0].url.pathname).toBe("/graphql");
+    expect(calls[0].body).toMatchObject({ variables: { id: "PR_1" } });
+    expect(JSON.stringify(calls[0].body)).toContain("markPullRequestReadyForReview");
+  });
+
+  it("throws on GraphQL errors", async () => {
+    const { github } = client(() => json({ errors: [{ message: "not allowed" }] }));
+    await expect(github.markReadyForReview("PR_1")).rejects.toThrow("not allowed");
+  });
+
+  it("closes with a comment, or without", async () => {
+    const { github, calls } = client(() => json({}));
+    await github.closePullRequest(7, "why");
+    await github.closePullRequest(8);
+    expect(sent(calls)).toEqual([
+      ["POST", "/repos/me/target/issues/7/comments", { body: "why" }],
+      ["PATCH", "/repos/me/target/pulls/7", { state: "closed" }],
+      ["PATCH", "/repos/me/target/pulls/8", { state: "closed" }],
+    ]);
+  });
+});
+
+describe("comments, labels and checks", () => {
+  const answerComments = (call: Call) =>
+    json(call.method === "GET" ? fixture("github-comments") : {});
+
+  it("updates the comment carrying the marker", async () => {
+    const { github, calls } = client(answerComments);
+    await github.upsertComment(7, "<!-- nightcrew:item-1 -->", "new receipt");
+    expect(sent(calls)[1]).toEqual([
+      "PATCH",
+      "/repos/me/target/issues/comments/101",
+      { body: "<!-- nightcrew:item-1 -->\nnew receipt" },
+    ]);
+  });
+
+  it("posts a new comment when no marker matches, keeping one marker", async () => {
+    const { github, calls } = client(answerComments);
+    const body = "<!-- nightcrew:item-2 -->\nreceipt";
+    await github.upsertComment(7, "<!-- nightcrew:item-2 -->", body);
+    expect(sent(calls)[1]).toEqual(["POST", "/repos/me/target/issues/7/comments", { body }]);
+  });
+
+  it("looks past the first page of comments", async () => {
+    const full = Array.from({ length: 100 }, (_, id) => ({ id, body: "x" }));
+    const { github, calls } = client((call) => {
+      if (call.method !== "GET") return json({});
+      return json(call.url.searchParams.get("page") === "1" ? full : fixture("github-comments"));
+    });
+    await github.upsertComment(7, "<!-- nightcrew:item-1 -->", "b");
+    expect(calls.map((c) => c.method)).toEqual(["GET", "GET", "PATCH"]);
+  });
+
+  it("adds labels", async () => {
+    const { github, calls } = client(() => json([]));
+    await github.addLabels(7, ["night-crew"]);
+    expect(sent(calls)).toEqual([
+      ["POST", "/repos/me/target/issues/7/labels", { labels: ["night-crew"] }],
+    ]);
+  });
+
+  it("lists check runs", async () => {
+    const { github, calls } = client(() => json(fixture("github-check-runs")));
+    expect(await github.listCheckRuns("abc")).toEqual([
+      { name: "test", status: "completed", conclusion: "success" },
+      { name: "SonarCloud Code Analysis", status: "in_progress", conclusion: null },
+    ]);
+    expect(calls[0].url.pathname).toBe("/repos/me/target/commits/abc/check-runs");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("retries, then reports status and path without the token", async () => {
+    const { github, sleep } = client(() => json({}, 500));
+    const error = await github.listCheckRuns("abc").catch((e: Error) => e);
+    expect(sleep).toHaveBeenCalledTimes(3);
+    expect(String(error)).toContain("/repos/me/target/commits/abc/check-runs");
+    expect(String(error)).toContain("HTTP 500");
+    expect(String(error)).not.toContain("gh-secret");
+  });
+});
+
+describe("resolveGitHubToken", () => {
+  const result = (code: number, stdout: string) =>
+    vi.fn(async () => ({ code, stdout, stderr: "", durationMs: 1, timedOut: false }));
+
+  it("prefers GITHUB_TOKEN", async () => {
+    const run = result(0, "other");
+    expect(await resolveGitHubToken({ GITHUB_TOKEN: "from-env" }, run)).toBe("from-env");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("falls back to gh auth token", async () => {
+    const run = result(0, "from-gh\n");
+    expect(await resolveGitHubToken({}, run)).toBe("from-gh");
+    expect(run).toHaveBeenCalledWith("gh", ["auth", "token"], expect.anything());
+  });
+
+  it("fails when gh has no login", async () => {
+    await expect(resolveGitHubToken({}, result(1, ""))).rejects.toThrow("No GitHub token");
+  });
+});

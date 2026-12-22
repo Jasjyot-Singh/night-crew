@@ -1,0 +1,7 @@
+{
+  "rule": {
+    "key": "javascript:S3504",
+    "name": "Variables should be declared with \"let\" or \"const\"",
+    "htmlDesc": "<p>ECMAScript 2015 introduced <code>let</code> &amp; <code>const</code>.</p>\n<pre>if (a &lt; b &amp;&amp; c &gt; d) { say(&quot;hi&quot;, &#39;x&#x27;); }</pre>\n<p>Literal: &amp;lt;</p>"
+  }
+}

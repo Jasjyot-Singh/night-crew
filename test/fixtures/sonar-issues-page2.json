@@ -1,0 +1,14 @@
+{
+  "total": 3,
+  "paging": { "pageIndex": 2, "pageSize": 500, "total": 3 },
+  "issues": [
+    {
+      "key": "AZ3",
+      "rule": "javascript:S1128",
+      "severity": "MINOR",
+      "type": "CODE_SMELL",
+      "component": "org_proj:index.js",
+      "message": "Remove this unused import."
+    }
+  ]
+}

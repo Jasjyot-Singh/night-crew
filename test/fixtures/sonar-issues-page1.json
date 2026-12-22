@@ -1,0 +1,25 @@
+{
+  "total": 3,
+  "paging": { "pageIndex": 1, "pageSize": 500, "total": 3 },
+  "issues": [
+    {
+      "key": "AZ1",
+      "rule": "javascript:S3504",
+      "severity": "CRITICAL",
+      "type": "CODE_SMELL",
+      "component": "org_proj:lib/router.js",
+      "line": 12,
+      "message": "Unexpected var, use let or const instead.",
+      "effort": "5min"
+    },
+    {
+      "key": "AZ2",
+      "rule": "javascript:S3504",
+      "severity": "CRITICAL",
+      "type": "CODE_SMELL",
+      "component": "org_proj:lib/router.js",
+      "line": 30,
+      "message": "Unexpected var, use let or const instead."
+    }
+  ]
+}

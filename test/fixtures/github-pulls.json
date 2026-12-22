@@ -1,0 +1,11 @@
+[
+  {
+    "number": 7,
+    "html_url": "https://github.com/me/target/pull/7",
+    "state": "open",
+    "draft": true,
+    "node_id": "PR_kwDOabc",
+    "head": { "ref": "nightshift/x", "sha": "abc123" },
+    "merged_at": null
+  }
+]
