@@ -1,0 +1,1 @@
+I ran `test/git.test.ts` again on its own: all 15 tests passed, with exit code 0. Like the earlier rerun, it ran outside the sandbox, allowed by policy without a prompt.

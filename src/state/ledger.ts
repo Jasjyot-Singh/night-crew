@@ -7,6 +7,7 @@ import { within } from "./safePath.ts";
 export interface Counters {
   tirionCalls: number;
   prsOpened: number;
+  /** What the counts belong to: the shift's `startedAt`, or the local date without a shift. */
   night: string;
 }
 
@@ -90,8 +91,13 @@ export function endAttempt(
   return attempt;
 }
 
-export function resetNightCountersIfNewNight(ledger: Ledger, now = new Date()): void {
-  const night = localDate(now);
+export function resetNightCountersIfNewNight(
+  ledger: Ledger,
+  now = new Date(),
+  shiftStart?: string,
+): void {
+  // A shift runs past midnight, so the date alone would refill its budget halfway through.
+  const night = shiftStart ?? localDate(now);
   if (ledger.counters.night === night) return;
   ledger.counters = { tirionCalls: 0, prsOpened: 0, night };
 }

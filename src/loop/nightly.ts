@@ -95,6 +95,8 @@ export interface CycleDeps {
   log: Log;
   now: () => Date;
   stopper: Stopper;
+  /** `startedAt` of the shift the cycle belongs to; the budgets are counted per shift. */
+  shiftStart?: string;
 }
 
 export interface CycleOptions {
@@ -170,7 +172,7 @@ async function runQueue(
 
 export async function runCycle(deps: CycleDeps, options: CycleOptions = {}): Promise<CycleSummary> {
   const { limit = Infinity, deadline = Infinity } = options;
-  resetNightCountersIfNewNight(deps.ledger, deps.now());
+  resetNightCountersIfNewNight(deps.ledger, deps.now(), deps.shiftStart);
   deps.save();
   await deps.ensureClone();
   await deps.install();

@@ -166,7 +166,10 @@ export interface LedgerEntry { id: string; rule: string; file: string; issueKeys
   { tirionCalls: number, prsOpened: number, night: string } }` (empty when missing).
 - `saveLedger(ledger, path)`: write `path.tmp` then `renameSync` (atomic). Create the dir.
 - Helpers: `upsertEntry`, `setStatus(ledger, id, status, reason?)`, `startAttempt`, `endAttempt`.
-- `resetNightCountersIfNewNight(ledger, now)`: counters reset when the local date changes.
+- `resetNightCountersIfNewNight(ledger, now, shiftStart?)`: the counters belong to a shift, and
+  `counters.night` holds its key: the shift's `startedAt` (8.1), or the local date when no shift is
+  running. They reset only when the key changes, so they survive local midnight and a resume of the
+  same shift, and a new shift starts from zero.
 
 ### 4.3 Checkpoints (`state/checkpoints.ts`)
 - Directory per item: `state/checkpoints/<itemId>/`.
@@ -419,6 +422,8 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
 `run --hours H` writes `state/shift.json` `{ startedAt, endsAt }`. A later `run` while `endsAt` is
 in the future and `startedAt` is less than 16 h ago continues to that same `endsAt` (ignoring
 `--hours`) and logs `shift_resumed` instead of `shift_start`. `run --new` forces a new shift.
+The budgets (`tirionCallsPerNight`, `prsPerNight`) are counted per shift, keyed by `startedAt`
+(4.2); a `once` while the shift is still running spends the same budget.
 
 ### 8.2 Logs are pushed during the night (`loop/logPush.ts`)
 Proof for the 6-hour rule. Every `loop.pushLogsMinutes` and at shift end (after the report), `run`
@@ -642,7 +647,7 @@ with `node:http` and one self-contained page (inline CSS and JS, nothing loaded 
   `aria-sort`; a Trust pill with stored reasons opens a popover listing them; sticky header, scrolls after 8 rows); heartbeat strip and restarts beside Shift
   Memory; timeline (newest first, scrolls). Every chart has an `aria-label` and a "Table" toggle
   (the KPI trends list their numbers in the `aria-label`).
-- Numbers are labelled with their scope: KPI cards and trust mix `this shift`, budgets `tonight`,
+- Numbers are labelled with their scope: KPI cards and trust mix `this shift`, budgets `tonight` (the current shift),
   item status counts `all time`.
 - Hand-written inline SVG and vanilla JS. Two-column rows collapse under 1100px; the sidebar becomes
   a top bar under 800px. The page scrolls vertically.

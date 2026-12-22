@@ -41,7 +41,7 @@ import {
   type ShiftMemory,
 } from "./state/memory.ts";
 import { safeId, within } from "./state/safePath.ts";
-import { openShift } from "./state/shift.ts";
+import { openShift, runningShift } from "./state/shift.ts";
 import type { SonarIssue } from "./types.ts";
 import { runItem, type FlowDeps } from "./workflow/issueFlow.ts";
 import { isSubscription } from "./workflow/receipt.ts";
@@ -518,8 +518,11 @@ async function work(args: CliArgs): Promise<void> {
   // The unguarded memory: the bot must tell the owner when `/forget` failed.
   const context = { config, log, phone, memory: rawMemory, ledger: () => ledger, save };
   const stopBot = startBot(createBotDeps(context));
+  const shiftPath = within(STATE_DIR, "shift.json");
   try {
     if (args.command === "once") {
+      // Inside a running shift this cycle spends that shift's budget.
+      deps.shiftStart = runningShift(shiftPath, deps.now())?.startedAt;
       reportRestart(ledger, log, checkpointDir);
       await cycle(args);
       return;
@@ -531,8 +534,8 @@ async function work(args: CliArgs): Promise<void> {
       await publishReport({ ledger, now: deps.now(), send: phone.send });
     };
     const hours = args.hours ?? config.loop.hours;
-    const path = within(STATE_DIR, "shift.json");
-    const shift = openShift({ path, now: deps.now(), hours, fresh: args.fresh });
+    const shift = openShift({ path: shiftPath, now: deps.now(), hours, fresh: args.fresh });
+    deps.shiftStart = shift.startedAt;
     const pushLogs = createLogPush({ run: runCommand, log, cwd: process.cwd() });
     await runNight(
       { ...night, now: deps.now, report: morningReport, isPaused, pushLogs },

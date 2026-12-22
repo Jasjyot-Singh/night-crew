@@ -14,6 +14,15 @@ export function loadShift(path: string): Shift | undefined {
   return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Shift) : undefined;
 }
 
+/** The saved shift, if it has not ended and is not left over from an earlier night. */
+export function runningShift(path: string, now: Date): Shift | undefined {
+  const saved = loadShift(path);
+  if (!saved) return undefined;
+  const at = now.getTime();
+  const running = Date.parse(saved.endsAt) > at && at - Date.parse(saved.startedAt) < MAX_AGE_MS;
+  return running ? saved : undefined;
+}
+
 export interface OpenShiftInput {
   path: string;
   now: Date;
@@ -24,11 +33,9 @@ export interface OpenShiftInput {
 
 /** The shift still running, else a new one that is written to `path`. */
 export function openShift({ path, now, hours, fresh }: OpenShiftInput): Shift & { resumed: boolean } {
-  const saved = fresh ? undefined : loadShift(path);
+  const saved = fresh ? undefined : runningShift(path, now);
+  if (saved) return { ...saved, resumed: true };
   const at = now.getTime();
-  if (saved && Date.parse(saved.endsAt) > at && at - Date.parse(saved.startedAt) < MAX_AGE_MS) {
-    return { ...saved, resumed: true };
-  }
   const shift = {
     startedAt: now.toISOString(),
     endsAt: new Date(at + hours * HOUR_MS).toISOString(),

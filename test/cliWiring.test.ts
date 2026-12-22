@@ -279,6 +279,20 @@ describe("once and run", () => {
     await expect(main(["once"])).rejects.toThrow("Install failed (exit 2)");
   });
 
+  const savedCounters = () =>
+    JSON.parse(readFileSync(join("state", "ledger.json"), "utf8")).counters;
+
+  it("keeps the budget of a running shift in once", async () => {
+    const startedAt = new Date(Date.now() - 3_600_000).toISOString();
+    const endsAt = new Date(Date.now() + 3_600_000).toISOString();
+    const counters = { tirionCalls: 4, prsOpened: 2, night: startedAt };
+    mkdirSync("state", { recursive: true });
+    writeFileSync(join("state", "shift.json"), JSON.stringify({ startedAt, endsAt }));
+    writeFileSync(join("state", "ledger.json"), JSON.stringify({ ...emptyLedger(), counters }));
+    await main(["once"]);
+    expect(savedCounters()).toEqual(counters);
+  });
+
   it("starts a shift and hands the night its cycle and morning report", async () => {
     fakes.runNight.mockImplementation(async (night) => {
       expect(night.isPaused()).toBe(false);
@@ -289,7 +303,8 @@ describe("once and run", () => {
     await main(["run", "--hours", "1"]);
 
     expect(fakes.runNight).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ hours: 1, resumed: false }));
-    expect(existsSync(join("state", "shift.json"))).toBe(true);
+    const shift = JSON.parse(readFileSync(join("state", "shift.json"), "utf8"));
+    expect(savedCounters().night).toBe(shift.startedAt);
     expect(readdirSync("reports")).toHaveLength(1);
   });
 });

@@ -48,6 +48,14 @@ describe("runCycle", () => {
     expect(deps.runItem.mock.calls.map(([i]) => i.file)).toEqual(["lib/c.js", "lib/a.js"]);
   });
 
+  it("counts the budgets for the shift it runs in", async () => {
+    const shiftStart = "2026-12-22T21:10:00.000Z";
+    const deps = { ...cycleDeps(), shiftStart };
+    deps.ledger.counters = { tirionCalls: 4, prsOpened: 2, night: shiftStart };
+    await runCycle(deps);
+    expect(deps.ledger.counters).toEqual({ tirionCalls: 4, prsOpened: 2, night: shiftStart });
+  });
+
   it("runs only the requested item", async () => {
     const deps = cycleDeps();
     await runCycle(deps, { item: "javascript-S3504--lib-b-js" });
