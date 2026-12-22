@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { readEvents } from "../agents/reporter.ts";
 import { loadCheckpoint } from "../state/checkpoints.ts";
 import { setStatus, writeJsonAtomic, writeTextAtomic, type Ledger } from "../state/ledger.ts";
 import { localDate, type Log } from "../state/logger.ts";
 import type { Decision, ShiftMemory } from "../state/memory.ts";
+import { safeId, within } from "../state/safePath.ts";
 import { loadShift } from "../state/shift.ts";
 import { STEPS, type LedgerEntry } from "../types.ts";
 import type { GitHubClient, PullRequest } from "./github.ts";
@@ -64,8 +64,8 @@ export function pullRequestKeyboard(pr: number, url: string): Keyboard {
   ];
 }
 
-export const pauseFile = (stateDir: string): string => join(stateDir, "PAUSE");
-const offsetFile = (stateDir: string): string => join(stateDir, "telegram.json");
+export const pauseFile = (stateDir: string): string => within(stateDir, "PAUSE");
+const offsetFile = (stateDir: string): string => within(stateDir, "telegram.json");
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -82,7 +82,7 @@ function when(date: string | undefined): string {
 }
 
 function progressLine(deps: BotDeps, entry: LedgerEntry): string {
-  const dir = join(deps.stateDir, "checkpoints", entry.id);
+  const dir = within(deps.stateDir, "checkpoints", safeId(entry.id));
   const done = loadCheckpoint(dir)?.checkpoint.completedNodeIds ?? [];
   const index = STEPS.findIndex((id) => !done.includes(id));
   const step = index < 0 ? "finishing" : `step ${index + 1}/${STEPS.length} ${STEPS[index]}`;
@@ -97,7 +97,7 @@ export function statusReply(deps: BotDeps): string {
   const running = entries.filter((e) => e.status === "in_progress").map((e) => progressLine(deps, e));
   const since = new Date(deps.now().getTime() - HEARTBEAT_WINDOW_MS);
   const beat = readEvents(deps.runsDir, since).findLast((e) => e.event === "heartbeat");
-  const shift = loadShift(join(deps.stateDir, "shift.json"));
+  const shift = loadShift(within(deps.stateDir, "shift.json"));
   const summary = Object.entries(counts).map(([status, count]) => `${status} ${count}`);
   return [
     "🌙 Night Crew status",

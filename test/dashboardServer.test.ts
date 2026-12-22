@@ -12,9 +12,9 @@ import {
 } from "../src/dashboard/server.ts";
 import { descendants, runPage } from "./fakeDom.ts";
 import { emptyLedger, fakeMemory, ledgerEntry, policy, workItem } from "./flowFakes.ts";
-import { useTempDir } from "./helpers.ts";
+import { useTempCwd } from "./helpers.ts";
 
-const temp = useTempDir();
+const temp = useTempCwd();
 const item = workItem("lib/a.js");
 const hostile = "</script><img src=x onerror=alert(1)> $&";
 

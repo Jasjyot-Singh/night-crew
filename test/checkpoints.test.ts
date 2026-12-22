@@ -11,9 +11,9 @@ import {
 } from "@future-agi/omega-core";
 import { describe, expect, it, vi } from "vitest";
 import { checkpointSaver, clearCheckpoint, loadCheckpoint } from "../src/state/checkpoints.ts";
-import { useTempDir } from "./helpers.ts";
+import { useTempCwd } from "./helpers.ts";
 
-const temp = useTempDir();
+const temp = useTempCwd();
 
 function fakeWorkflow(failSecond: { value: boolean }) {
   const calls: string[] = [];

@@ -93,8 +93,20 @@ function fileSlug(file: string): string {
     .slice(0, MAX_FILE_SLUG);
 }
 
+const MAX_RULE_SLUG = 100;
+
+/** Rule keys come from SonarQube, so only what `safeId` accepts is kept. */
+function ruleSlug(rule: string): string {
+  const slug = rule
+    .replace(/[^A-Za-z0-9._-]/g, "-")
+    .replace(/\.{2,}/g, ".")
+    .replace(/^[._-]+/, "")
+    .slice(0, MAX_RULE_SLUG);
+  return slug || "rule";
+}
+
 export function itemId(rule: string, file: string): string {
-  return `${rule.replaceAll(":", "-")}--${fileSlug(file)}`;
+  return `${ruleSlug(rule)}--${fileSlug(file)}`;
 }
 
 export function branchFor(id: string): string {

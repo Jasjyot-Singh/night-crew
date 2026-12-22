@@ -15,9 +15,9 @@ import {
   tirionResult,
   workItem,
 } from "./flowFakes.ts";
-import { useTempDir } from "./helpers.ts";
+import { useTempCwd } from "./helpers.ts";
 
-const temp = useTempDir();
+const temp = useTempCwd();
 const item = workItem("lib/a.js");
 
 type Fakes = ReturnType<typeof fakeFlowDeps>;

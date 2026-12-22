@@ -1,19 +1,20 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import type {
   AgentWorkflowCheckpoint,
   AgentWorkflowStreamEventHandler,
 } from "@future-agi/omega-core";
 import { writeJsonAtomic } from "./ledger.ts";
 import type { Log } from "./logger.ts";
+import { within } from "./safePath.ts";
 
 export interface SavedCheckpoint {
   workflowRunId: string;
   checkpoint: AgentWorkflowCheckpoint;
 }
 
-const latestFile = (dir: string): string => join(dir, "checkpoint.json");
-const trailFile = (dir: string): string => join(dir, "checkpoints.jsonl");
+const latestFile = (dir: string): string => within(dir, "checkpoint.json");
+const trailFile = (dir: string): string => within(dir, "checkpoints.jsonl");
 
 function appendTrail(dir: string, line: object): void {
   appendFileSync(trailFile(dir), `${JSON.stringify(line)}\n`);

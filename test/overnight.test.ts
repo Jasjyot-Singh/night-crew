@@ -7,9 +7,9 @@ import { createLogPush, startLogPushes } from "../src/loop/logPush.ts";
 import { createStopper, runCycle, runNight, type CycleDeps, type NightDeps } from "../src/loop/nightly.ts";
 import { loadShift, openShift } from "../src/state/shift.ts";
 import { emptyLedger, issue, policy } from "./flowFakes.ts";
-import { useTempDir } from "./helpers.ts";
+import { useTempCwd } from "./helpers.ts";
 
-const temp = useTempDir();
+const temp = useTempCwd();
 const HOUR = 3_600_000;
 const summary = { queued: 0, skipped: 0, ready: 0, gaveUp: 0, errors: 0 };
 

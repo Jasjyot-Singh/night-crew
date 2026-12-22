@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { safeId, within } from "../state/safePath.ts";
 import type { DiffStats } from "../types.ts";
 import { runCommand, type RunResult } from "./exec.ts";
 
@@ -97,7 +98,7 @@ async function addWorktree(options: WorktreeOptions, dir: string): Promise<void>
 }
 
 export async function prepareWorktree(options: WorktreeOptions): Promise<Worktree> {
-  const dir = resolve(options.worktreesPath, options.itemId);
+  const dir = within(options.worktreesPath, safeId(options.itemId));
   const reused = await isWorktreeOn(dir, options.branch);
   if (!reused) await addWorktree(options, dir);
   return { dir, baseSha: await headSha(dir), reused };

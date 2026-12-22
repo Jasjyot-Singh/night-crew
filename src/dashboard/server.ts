@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { join } from "node:path";
 import { defaultSince, readEvents } from "../agents/reporter.ts";
 import type { Config } from "../config.ts";
 import { pauseFile } from "../integrations/telegramBot.ts";
 import { loadLedger, writeTextAtomic, type Ledger } from "../state/ledger.ts";
 import type { ShiftMemory } from "../state/memory.ts";
+import { within } from "../state/safePath.ts";
 import { loadShift } from "../state/shift.ts";
 import { dashboardData, type DashboardData, type DashboardLinks, type RuleMemory } from "./data.ts";
 
@@ -50,7 +50,7 @@ async function memoryStats(
 ): Promise<RuleMemory[]> {
   const used = new Set(Object.values(ledger.entries).map((entry) => entry.rule));
   const stats: RuleMemory[] = [];
-  for (const rule of [...new Set([...allowedRules, ...used])].sort()) {
+  for (const rule of [...new Set([...allowedRules, ...used])].sort((a, b) => a.localeCompare(b))) {
     const found = await memory.ruleStats(rule);
     const known = found.successes + found.failures + found.rejections > 0;
     if (known || used.has(rule)) stats.push({ rule, ...found });
@@ -72,8 +72,8 @@ export function createStateReader(options: SourceOptions): ReadState {
   const { config, memory, stateDir = "state", runsDir = "runs", stopFile = "STOP" } = options;
   const { now = () => new Date(), warn = console.warn } = options;
   const emptyLedger: Ledger = { entries: {}, counters: { tirionCalls: 0, prsOpened: 0, night: "" } };
-  const readLedger = lastGood("ledger", emptyLedger, () => loadLedger(join(stateDir, "ledger.json")), warn);
-  const readShift = lastGood("shift", undefined, () => loadShift(join(stateDir, "shift.json")), warn);
+  const readLedger = lastGood("ledger", emptyLedger, () => loadLedger(within(stateDir, "ledger.json")), warn);
+  const readShift = lastGood("shift", undefined, () => loadShift(within(stateDir, "shift.json")), warn);
   const readLog = lastGood(
     "run logs",
     [],

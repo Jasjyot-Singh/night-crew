@@ -13,9 +13,9 @@ import {
 } from "../src/integrations/telegramBot.ts";
 import { fakeFetch, json } from "./fakeFetch.ts";
 import { emptyLedger, fakeMemory, ledgerEntry, pullRequest, workItem } from "./flowFakes.ts";
-import { useTempDir } from "./helpers.ts";
+import { useTempCwd } from "./helpers.ts";
 
-const temp = useTempDir();
+const temp = useTempCwd();
 const token = ["123", "fake-bot-value"].join(":");
 const item = workItem("lib/a.js");
 const green: CheckRun = { name: "test", status: "completed", conclusion: "success" };

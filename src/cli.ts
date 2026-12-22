@@ -39,6 +39,7 @@ import {
   type Decision,
   type ShiftMemory,
 } from "./state/memory.ts";
+import { safeId, within } from "./state/safePath.ts";
 import { openShift } from "./state/shift.ts";
 import type { SonarIssue } from "./types.ts";
 import { runItem, type FlowDeps } from "./workflow/issueFlow.ts";
@@ -107,6 +108,26 @@ function isoDate(name: string, value: string | undefined): Date | undefined {
   return date;
 }
 
+function itemArg(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return safeId(value);
+  } catch (error) {
+    throw new Error(`--item must be a work item id. ${USAGE}`, { cause: error });
+  }
+}
+
+/** A snapshot may only be written inside the repository, `workspace/` included. */
+function exportTarget(file: string): string {
+  try {
+    return within(process.cwd(), file);
+  } catch (error) {
+    throw new Error(`--export must stay inside the repository or workspace/: ${file}`, {
+      cause: error,
+    });
+  }
+}
+
 function decisionArgs(rest: string[]): Pick<CliArgs, "pr" | "decision"> {
   const [number, word, ...extra] = rest;
   const pr = Number(number);
@@ -137,7 +158,7 @@ export function parseCli(argv: string[]): CliArgs {
     ...(found === "decide" ? decisionArgs(rest) : {}),
     command: found,
     limit: positive("limit", values.limit),
-    item: values.item,
+    item: itemArg(values.item),
     hours: positive("hours", values.hours),
     since: isoDate("since", values.since),
     send: values.send,
@@ -262,7 +283,8 @@ interface Shared {
   night: NightState;
 }
 
-const checkpointDir = (itemId: string): string => join(STATE_DIR, "checkpoints", itemId);
+const checkpointDir = (itemId: string): string =>
+  within(STATE_DIR, "checkpoints", safeId(itemId));
 
 const isPaused = (): boolean => existsSync(pauseFile(STATE_DIR));
 
@@ -450,7 +472,7 @@ async function bot(): Promise<void> {
 async function dashboard({ port = DASHBOARD_PORT, exportTo }: CliArgs): Promise<void> {
   const read = createStateReader({ config: loadConfig(), memory: openShiftMemory() });
   if (exportTo !== undefined) {
-    await exportSnapshot(exportTo, loadPage(), read);
+    await exportSnapshot(exportTarget(exportTo), loadPage(), read);
     console.log(`Snapshot written to ${exportTo}`);
     return;
   }
@@ -491,7 +513,7 @@ async function work(args: CliArgs): Promise<void> {
       await publishReport({ ledger, now: deps.now(), send: phone.send });
     };
     const hours = args.hours ?? config.loop.hours;
-    const path = join(STATE_DIR, "shift.json");
+    const path = within(STATE_DIR, "shift.json");
     const shift = openShift({ path, now: deps.now(), hours, fresh: args.fresh });
     const pushLogs = createLogPush({ run: runCommand, log, cwd: process.cwd() });
     await runNight(

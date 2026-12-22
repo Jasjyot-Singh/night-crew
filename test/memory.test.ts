@@ -21,9 +21,9 @@ import {
   tirionResult,
   workItem,
 } from "./flowFakes.ts";
-import { useTempDir } from "./helpers.ts";
+import { useTempCwd } from "./helpers.ts";
 
-const temp = useTempDir();
+const temp = useTempCwd();
 const RULE = "javascript:S3504";
 const OTHER = "javascript:S7773";
 const outcome = { rule: RULE, file: "lib/a.js", attempt: 1 };

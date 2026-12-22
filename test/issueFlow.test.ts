@@ -5,9 +5,9 @@ import { TirionStartError } from "../src/integrations/tirion.ts";
 import { guardMemory } from "../src/state/memory.ts";
 import { runItem, type FlowDeps } from "../src/workflow/issueFlow.ts";
 import { fakeFlowDeps, passingGate, policy, rule, tirionResult, workItem } from "./flowFakes.ts";
-import { useTempDir } from "./helpers.ts";
+import { useTempCwd } from "./helpers.ts";
 
-const temp = useTempDir();
+const temp = useTempCwd();
 const item = workItem("lib/a.js");
 
 const failingGate = {

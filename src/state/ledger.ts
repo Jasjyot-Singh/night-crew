@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import type { Attempt, ItemStatus, LedgerEntry } from "../types.ts";
 import { localDate } from "./logger.ts";
+import { within } from "./safePath.ts";
 
 export interface Counters {
   tirionCalls: number;
@@ -16,15 +17,17 @@ export interface Ledger {
 
 const DEFAULT_PATH = "state/ledger.json";
 
-export function writeTextAtomic(path: string, content: string): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
+/** Refuses a target outside `root`, which is the repository unless given. */
+export function writeTextAtomic(path: string, content: string, root = process.cwd()): void {
+  const target = within(root, path);
+  mkdirSync(dirname(target), { recursive: true });
+  const tmp = `${target}.tmp`;
   writeFileSync(tmp, content);
-  renameSync(tmp, path);
+  renameSync(tmp, target);
 }
 
-export function writeJsonAtomic(path: string, value: unknown): void {
-  writeTextAtomic(path, `${JSON.stringify(value, null, 2)}\n`);
+export function writeJsonAtomic(path: string, value: unknown, root = process.cwd()): void {
+  writeTextAtomic(path, `${JSON.stringify(value, null, 2)}\n`, root);
 }
 
 export function loadLedger(path = DEFAULT_PATH): Ledger {

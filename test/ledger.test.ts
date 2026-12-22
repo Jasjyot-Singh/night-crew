@@ -11,9 +11,9 @@ import {
   upsertEntry,
   type Ledger,
 } from "../src/state/ledger.ts";
-import { useTempDir } from "./helpers.ts";
+import { useTempCwd } from "./helpers.ts";
 
-const temp = useTempDir();
+const temp = useTempCwd();
 const now = new Date(2026, 11, 23, 1, 0);
 const later = new Date(2026, 11, 23, 2, 0);
 

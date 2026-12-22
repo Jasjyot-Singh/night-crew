@@ -4,9 +4,9 @@ import { backfillMemory } from "../src/state/backfill.ts";
 import { guardMemory, openShiftMemory } from "../src/state/memory.ts";
 import type { ItemStatus } from "../src/types.ts";
 import { emptyLedger, fakeMemory, ledgerEntry, workItem } from "./flowFakes.ts";
-import { useTempDir } from "./helpers.ts";
+import { useTempCwd } from "./helpers.ts";
 
-const temp = useTempDir();
+const temp = useTempCwd();
 
 function ledger() {
   const filled = emptyLedger();

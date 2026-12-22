@@ -10,9 +10,9 @@ import {
 } from "../src/agents/reporter.ts";
 import { localDate } from "../src/state/logger.ts";
 import { emptyLedger, ledgerEntry, workItem } from "./flowFakes.ts";
-import { useTempDir } from "./helpers.ts";
+import { useTempCwd } from "./helpers.ts";
 
-const temp = useTempDir();
+const temp = useTempCwd();
 const now = new Date("2026-12-23T06:00:00Z");
 
 const record = (ts: string, event: string, extra: Partial<LogRecord> = {}): LogRecord => ({

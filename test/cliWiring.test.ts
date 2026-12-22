@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { fix, FixInput } from "../src/agents/fixer.ts";
 import { main } from "../src/cli.ts";
@@ -148,6 +148,13 @@ describe("read-only commands", () => {
     await expect(main(["scout"])).rejects.toThrow("SONAR_TOKEN is not set");
   });
 
+  it("refuses to export a snapshot outside the repository", async () => {
+    await expect(main(["dashboard", "--export", "../escape.html"])).rejects.toThrow(
+      "--export must stay inside the repository",
+    );
+    expect(existsSync("../escape.html")).toBe(false);
+  });
+
   it("writes a snapshot of the dashboard, or serves it", async () => {
     await main(["dashboard", "--export", "snapshot.html"]);
     expect(existsSync("snapshot.html")).toBe(true);
@@ -220,7 +227,8 @@ async function exerciseFlow(flow: FlowDeps): Promise<void> {
   await flow.prDiff("wt");
   await flow.changedHunk("wt", "lib/a.js");
   flow.tirionRan?.();
-  expect(flow.checkpointDir(item.id)).toBe(join("state", "checkpoints", item.id));
+  expect(flow.checkpointDir(item.id)).toBe(resolve("state", "checkpoints", item.id));
+  expect(() => flow.checkpointDir("../x")).toThrow("Unsafe id");
 }
 
 describe("once and run", () => {

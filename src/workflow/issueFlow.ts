@@ -11,7 +11,6 @@ import {
   type AgentWorkflowRunOutput,
   type JsonObject,
 } from "@future-agi/omega-core";
-import { join } from "node:path";
 import { failureText, type FixInput, type FixResult } from "../agents/fixer.ts";
 import {
   VERIFYING_LABEL,
@@ -40,6 +39,7 @@ import {
 } from "../state/checkpoints.ts";
 import { endAttempt, setStatus, startAttempt, upsertEntry, type Ledger } from "../state/ledger.ts";
 import type { Log } from "../state/logger.ts";
+import { within } from "../state/safePath.ts";
 import type { ShiftMemory } from "../state/memory.ts";
 import {
   STEPS,
@@ -200,7 +200,7 @@ function tirionDoneData(ok: boolean, tirion: TirionResult): Record<string, unkno
 /** The gate-fail drill: spoils a good first fix, so that the quality gate rejects it. */
 function injectGateFailure(context: Context, dir: string, diff: DiffStats): DiffStats {
   const { item, deps } = context;
-  appendDrillLine(join(dir, item.file));
+  appendDrillLine(within(dir, item.file));
   const event = { agent: "drill", event: "drill_injected", item: item.id, step: 3, attempt: 1 };
   const message = "added a deliberate issue so the quality gate fails";
   deps.log({ ...event, level: "warn", message });

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { writeTextAtomic, type Ledger } from "../state/ledger.ts";
 import { localDate, type LogEvent } from "../state/logger.ts";
+import { within } from "../state/safePath.ts";
 import type { ItemStatus, LedgerEntry } from "../types.ts";
 import { costLine } from "../workflow/receipt.ts";
 
@@ -194,7 +195,7 @@ export async function publishReport(
   const { ledger, now, send, runsDir = "runs", reportsDir = "reports" } = input;
   const events = readEvents(runsDir, input.since ?? defaultSince(runsDir, now));
   const report = buildReport({ ledger, events, now });
-  const path = join(reportsDir, `${localDate(now)}.md`);
+  const path = within(reportsDir, `${localDate(now)}.md`);
   writeTextAtomic(path, report);
   const delivered = send ? await send(report) : false;
   return { path, delivered };
