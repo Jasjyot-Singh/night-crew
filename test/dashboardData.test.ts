@@ -73,8 +73,9 @@ describe("dashboardData", () => {
     const data = dashboardData(input());
     expect(data.current).toMatchObject({ id: running.id, step: "fix", stepNumber: 3 });
     expect(data.heartbeats).toEqual(["2026-12-22T22:05:00Z", "2026-12-22T22:10:00Z"]);
-    expect(data.restarts).toMatchObject([{ event: "restart_detected", detail: "lastStep=prepare" }]);
-    expect(data.events.map((e) => e.event)).toEqual(["tirion_done", "step", "restart_detected", "shift_start"]);
+    const restarted = "Restart detected - Use let or const · lib/running.js was at prepare";
+    expect(data.restarts).toMatchObject([{ event: "restart_detected", text: restarted }]);
+    expect(data.events.map((e) => e.event)).toEqual(["tirion_done", "restart_detected", "shift_start"]);
     expect(data.events[0]).toMatchObject({ level: "warn", message: "usage", item: null });
   });
 
@@ -108,6 +109,78 @@ describe("dashboardData", () => {
     expect(dashboardData(input({ events: ended })).shift).toMatchObject({ hoursUnattended: 1, ended: true });
     const late = input({ now: new Date("2026-12-23T09:00:00Z") });
     expect(dashboardData(late).shift).toMatchObject({ hoursUnattended: 8, ended: true });
+  });
+
+  const shiftEvents = [
+    record("2026-12-22T22:00:00Z", "shift_start"),
+    record("2026-12-22T22:10:00Z", "attempt_failed", { item: running.id, attempt: 1, data: { reason: "tests" } }),
+    record("2026-12-22T22:20:00Z", "item_ready", { item: ready.id, data: { pr: 7 } }),
+    record("2026-12-22T23:05:00Z", "item_ready", { item: running.id, data: { pr: 8 } }),
+    record("2026-12-22T23:06:00Z", "item_ready", { item: running.id, data: { pr: 8 } }),
+    record("2026-12-22T23:10:00Z", "heartbeat", { data: { queued: 4, nextCycleAt: "2026-12-22T23:40:00Z" } }),
+  ];
+
+  it("builds the ready series, hourly activity and KPIs from the whole shift", () => {
+    const noise = Array.from({ length: 250 }, () => record("2026-12-22T23:20:00Z", "cycle_done"));
+    const data = dashboardData(input({ events: [...shiftEvents, ...noise] }));
+    expect(data.readySeries).toEqual([
+      { time: "2026-12-22T22:20:00Z", count: 1, item: ready.id, pr: 7 },
+      { time: "2026-12-22T23:05:00Z", count: 2, item: running.id, pr: 8 },
+    ]);
+    expect(data.activityByHour.map(({ passed, failed }) => [passed, failed])).toEqual([[1, 1], [2, 0]]);
+    expect(data.kpis).toMatchObject({
+      ready: 2,
+      readyLastHour: 1,
+      firstPassRate: 50,
+      passRateTrend: [0, 50],
+      retriesFixed: 1,
+      averageTrust: 90,
+      trustCounts: { high: 1, medium: 0, low: 0 },
+    });
+    expect(data).toMatchObject({ queued: 4, nextCycleAt: "2026-12-22T23:40:00Z" });
+    expect(data.shift).toMatchObject({ plannedHours: 8, until: "2026-12-22T23:30:00.000Z" });
+    expect(data.heartbeat.longestGapMinutes).toBe(70);
+  });
+
+  it("describes the current item, gates and events in words", () => {
+    const filled = ledger();
+    filled.entries[running.id].attempts = [{ n: 1, startedAt: "", endedAt: "x" }, { n: 2, startedAt: "" }];
+    filled.entries[running.id].reason = "quality gate ERROR with 1 new issue(s)";
+    const step = record("2026-12-22T22:07:00Z", "step", { item: running.id, step: 3, data: { name: "fix" } });
+    const data = dashboardData(input({ ledger: filled, events: [...shiftEvents, step] }));
+    expect(data.current).toMatchObject({ attempt: 2, stepStartedAt: step.ts, ruleName: "Use let or const" });
+    expect(data.items.map((i) => i.gate)).toEqual(["OK", "ERROR"]);
+    expect(data.events.map((e) => e.text)).toContain("PR #7 ready for review");
+    expect(data.events.map((e) => e.text)).toContain("Attempt 1 failed: tests - sent back to Tirion");
+  });
+
+  it("takes the queue from the last heartbeat, else from the last cycle", () => {
+    const cycle = record("2026-12-22T22:20:00Z", "cycle_done", { data: { queued: 26, ready: 2, gaveUp: 0 } });
+    const beat = record("2026-12-22T22:25:00Z", "heartbeat", { data: { queued: 7 } });
+    const from = (list: LogRecord[]) => dashboardData(input({ events: list }));
+    expect(from([cycle, beat])).toMatchObject({ queued: 7, statusCounts: { queued: 7 } });
+    const silent = record("2026-12-22T22:25:00Z", "heartbeat");
+    expect(from([cycle, silent])).toMatchObject({ queued: 24, statusCounts: { queued: 24 } });
+    expect(from([])).toMatchObject({ queued: null, statusCounts: { queued: 0 } });
+  });
+
+  it("lists the next three unfinished items of the queue", () => {
+    const next = [ready.id, "b", "c", "d", "e"].map((id) => ({ id, rule: "javascript:S3504", file: `${id}.js` }));
+    const triaged = record("2026-12-22T22:00:00Z", "triage_done", { data: { next } });
+    const { nextUp } = dashboardData(input({ events: [triaged] }));
+    expect(nextUp.map((i) => i.file)).toEqual(["b.js", "c.js", "d.js"]);
+    expect(nextUp[0].ruleName).toBe("Use let or const");
+    const filled = ledger();
+    filled.entries[running.id].status = "queued";
+    expect(dashboardData(input({ ledger: filled })).nextUp).toEqual([
+      { ruleName: "Use let or const", file: "lib/running.js" },
+    ]);
+  });
+
+  it("has empty chart data before anything happens", () => {
+    const data = dashboardData(input({ events: [], shift: undefined }));
+    expect(data).toMatchObject({ readySeries: [], activityByHour: [], nextCycleAt: null, queued: null, links: null });
+    expect(data.kpis).toMatchObject({ firstPassRate: null, averageTrust: null });
   });
 
   it("works with nothing to show", () => {

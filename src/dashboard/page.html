@@ -6,104 +6,209 @@
 <title>Night Crew</title>
 <style>
   :root {
-    --bg: #0b1020; --panel: #141b30; --line: #26304d; --text: #e6e9f5; --muted: #8b95b7;
-    --green: #46d39a; --red: #ff6b7a; --amber: #f5c158; --blue: #7aa2ff;
+    --bg: #f4f5fa; --card: #fff; --navy: #1c1f4a; --navy-text: #a9acd6; --accent: #f47230;
+    --text: #1d2033; --muted: #6b7085; --border: #eceef5;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
+    --good: #12b76a; --warn: #f79009; --crit: #f04438; --grey: #98a2b3;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
-    height: 100vh; min-height: 560px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px;
-  }
-  header { display: flex; align-items: center; gap: 16px; }
-  h1 { font-size: 24px; }
-  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
-  .clock { margin-left: auto; font-size: 16px; font-variant-numeric: tabular-nums; }
-  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); }
-  .dot.alive { background: var(--green); box-shadow: 0 0 8px var(--green); }
-  .badge { padding: 2px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; background: var(--line); }
-  .badge.paused, .badge.medium { background: var(--amber); color: #1c1400; }
-  .badge.high { background: var(--green); color: #00190f; }
-  .badge.low, .badge.stopped { background: var(--red); color: #200004; }
   [hidden] { display: none !important; }
-  #tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
-  .tile, section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
-  .tile b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
-  .tile span { color: var(--muted); font-size: 12px; }
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 10px; }
-  .column { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-  .grow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .scroll { overflow: auto; min-height: 0; }
-  .grow > .scroll { flex: 1; }
-  #steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 6px; }
-  .step { text-align: center; font-size: 12px; padding: 3px 0; border-radius: 4px; background: var(--line); color: var(--muted); }
-  .step.done { background: #2b4a7a; color: var(--text); }
-  .step.current { background: var(--blue); color: #06102b; font-weight: 700; }
-  #cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; }
-  .card { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-width: 0; }
-  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .file, .muted { color: var(--muted); font-size: 12px; }
-  .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  a { color: var(--blue); }
-  #strip { position: relative; height: 26px; background: var(--bg); border-radius: 4px; overflow: hidden; }
-  .tick { position: absolute; top: 4px; bottom: 4px; width: 2px; background: var(--green); }
-  .gap { position: absolute; top: 0; bottom: 0; background: rgba(255, 107, 122, .35); }
-  #restarts { max-height: 54px; margin-top: 4px; }
-  .event { display: grid; grid-template-columns: 62px 74px 1fr; gap: 8px; font-size: 12px; padding: 2px 0; border-bottom: 1px solid var(--line); }
-  .event > span { overflow-wrap: anywhere; }
-  .event.warn { color: var(--amber); }
-  .event.error { color: var(--red); }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { text-align: right; padding: 1px 4px; }
-  th:first-child, td:first-child { text-align: left; }
-  #memory-box { max-height: 150px; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.45 Inter, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  a { color: var(--text); }
+  button { font: inherit; cursor: pointer; }
+  nav { position: fixed; inset: 0 auto 0 0; width: 232px; background: var(--navy); color: var(--navy-text); padding: 24px 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+  .logo { display: flex; align-items: center; gap: 10px; padding: 0 20px 24px; color: #fff; font-size: 17px; font-weight: 600; }
+  .logo span { background: var(--accent); border-radius: 8px; width: 34px; height: 34px; display: grid; place-items: center; }
+  nav .link { color: var(--navy-text); text-decoration: none; padding: 10px 20px; border-left: 3px solid transparent; }
+  nav .link.active { color: #fff; border-left-color: var(--accent); background: rgba(255, 255, 255, .08); }
+  .shift-card { margin: auto 16px 0; padding: 14px; border-radius: 12px; background: rgba(255, 255, 255, .07); font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .shift-card a { color: #fff; }
+  .shell { margin-left: 232px; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+  h1 { font-size: 24px; font-weight: 600; }
+  h2 { font-size: 15px; font-weight: 600; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .top-status { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--crit); flex: none; }
+  .dot.alive, .dot.good { background: var(--good); }
+  .dot.warn { background: var(--warn); }
+  .dot.grey { background: var(--grey); }
+  .dot.crit { background: var(--crit); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--border); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pill.good { background: #e3f7ed; }
+  .pill.warn { background: #fef0dc; }
+  .pill.crit { background: #fde5e3; }
+  .card { background: var(--card); border-radius: 16px; padding: 24px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .06); min-width: 0; }
+  .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+  .kpi { position: relative; display: flex; flex-direction: column; min-height: 170px; padding: 20px; }
+  .kpi-icon { position: absolute; top: 20px; right: 20px; width: 40px; height: 40px; border-radius: 50%; background: #fdeadf; display: grid; place-items: center; }
+  .kpi > .muted { padding-right: 44px; }
+  .kpi b { display: block; font-size: 28px; font-weight: 700; }
+  .kpi svg { display: block; flex: none; margin-top: auto; padding-top: 8px; width: 100%; height: 40px; }
+  .wide-left { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; align-items: stretch; }
+  .halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: stretch; }
+  .chart { position: relative; }
+  .chart > svg { display: block; width: 100%; }
+  .grid-line { stroke: var(--border); stroke-width: 1; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  .restart-line { stroke: var(--muted); stroke-dasharray: 4 4; }
+  .tooltip { position: absolute; pointer-events: none; background: var(--text); color: #fff; border-radius: 8px; padding: 6px 10px; font-size: 12px; white-space: nowrap; z-index: 3; }
+  .toggle, .chip { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 99px; padding: 4px 12px; font-size: 12px; }
+  .toggle { margin-left: auto; flex: none; border-radius: 8px; padding: 2px 8px; font-size: 11px; color: var(--muted); }
+  .toggle[aria-pressed="true"], .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 8px 0; font-size: 12px; color: var(--muted); }
+  .legend i, .status-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+  .status-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; margin: 10px 0 18px; font-size: 12px; color: var(--muted); }
+  .status-legend > span { display: flex; align-items: center; }
+  .status-legend b { margin-left: auto; color: var(--text); }
+  .trust-title { margin-bottom: 6px; font-size: 13px; }
+  .next-up { margin: 4px 0 10px 18px; font-size: 13px; overflow-wrap: anywhere; }
+  .data-table { max-height: 260px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .pr-scroll { max-height: 490px; overflow: auto; }
+  .pr-scroll th { position: sticky; top: 0; background: var(--card); z-index: 1; }
+  .pr-scroll td { height: 56px; }
+  .pr-scroll tbody tr:hover { background: #fafbfe; }
+  .clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .review { color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; border-bottom: 2px solid var(--accent); }
+  .stepper { list-style: none; margin: 16px 0; }
+  .step { display: flex; align-items: center; gap: 12px; padding: 6px 0; color: var(--muted); }
+  .step i { width: 22px; height: 22px; border-radius: 50%; background: var(--border); display: grid; place-items: center; font-style: normal; font-size: 12px; flex: none; }
+  .step.done { color: var(--text); }
+  .step.done i { background: var(--accent); }
+  .step.current { color: var(--text); font-weight: 600; }
+  .step.current i { background: var(--accent); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(244, 114, 48, .6); } 100% { box-shadow: 0 0 0 10px rgba(244, 114, 48, 0); } }
+  .meter { display: flex; height: 6px; gap: 2px; background: var(--border); border-radius: 99px; overflow: hidden; }
+  .meter span { background: var(--accent); }
+  .kpi .meter { margin-top: 8px; }
+  .meter-row { display: grid; grid-template-columns: 90px 1fr auto; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 13px; }
+  .segments { height: 14px; }
+  .rule { margin-bottom: 14px; }
+  .rule .meter { height: 8px; margin: 4px 0; }
+  .scroll { max-height: 360px; overflow: auto; }
+  .event { display: grid; grid-template-columns: 28px 72px 1fr; gap: 12px; padding: 8px 6px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; overflow-wrap: anywhere; }
+  .event.warn { border-left-color: var(--warn); }
+  .event.error { border-left-color: var(--crit); }
+  @media (max-width: 1100px) {
+    .wide-left, .halves { grid-template-columns: minmax(0, 1fr); }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 800px) {
+    nav { position: static; width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 12px; }
+    .logo { padding: 0 12px 0 0; }
+    nav .link { padding: 6px 10px; border-left: 0; border-bottom: 3px solid transparent; }
+    nav .link.active { border-bottom-color: var(--accent); }
+    .shift-card { margin: 0 0 0 auto; }
+    .shell { margin-left: 0; padding: 16px; }
+    .card { overflow-x: auto; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>🌙 Night Crew</h1>
-  <span id="dot" class="dot" title="heartbeat"></span>
-  <span id="beat" class="muted"></span>
-  <span id="paused" class="badge paused" hidden>PAUSED</span>
-  <span id="state" class="badge stopped" hidden></span>
-  <span id="notice" class="muted"></span>
-  <span id="clock" class="clock"></span>
-</header>
-<div id="tiles"></div>
-<main>
-  <div class="column">
-    <section>
-      <h2>Now</h2>
+<nav aria-label="Sections">
+  <div class="logo"><span>🌙</span> Night Crew</div>
+  <a id="nav-overview" class="link active" href="#overview">Overview</a>
+  <a id="nav-activity" class="link" href="#activity">Activity</a>
+  <a id="nav-pulls" class="link" href="#pulls">Pull requests</a>
+  <a id="nav-memory" class="link" href="#memory">Memory</a>
+  <a id="nav-timeline" class="link" href="#timeline">Timeline</a>
+  <div class="shift-card">
+    <div><span id="shift-dot" class="dot grey"></span> <strong id="shift-state">…</strong></div>
+    <div id="shift-ends"></div>
+    <div id="links"></div>
+  </div>
+</nav>
+<div class="shell">
+  <header id="overview">
+    <div>
+      <h1>Night shift</h1>
+      <div class="muted">Fixing SonarQube issues with Tirion while you sleep</div>
+    </div>
+    <div class="top-status">
+      <span id="notice" class="muted"></span>
+      <span id="pill" class="pill"></span>
+      <span id="updated" class="muted"></span>
+      <span id="dot" class="dot" role="img" aria-label="heartbeat"></span>
+    </div>
+  </header>
+  <div id="kpis" class="kpis"></div>
+  <div id="activity" class="wide-left">
+    <section class="card">
+      <div class="card-head"><h2>PRs ready over the shift</h2><button id="ready-toggle" class="toggle" type="button" aria-pressed="false">Table</button></div>
+      <div id="ready-chart" class="chart"></div>
+      <div id="ready-table" class="data-table" hidden></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Now working on</h2></div>
       <div id="current"></div>
-      <div id="steps"></div>
     </section>
-    <section class="grow">
-      <h2>Pull requests</h2>
-      <div id="cards" class="scroll"></div>
+  </div>
+  <div class="wide-left">
+    <section class="card">
+      <div class="card-head"><h2>Night activity</h2><button id="hours-toggle" class="toggle" type="button" aria-pressed="false">Table</button></div>
+      <div id="hours-legend" class="legend"></div>
+      <div id="hours-chart" class="chart"></div>
+      <div id="hours-table" class="data-table" hidden></div>
     </section>
-    <section>
-      <h2>Heartbeats and restarts</h2>
-      <div id="strip"></div>
+    <section class="card">
+      <div class="card-head"><h2>Budgets &amp; status</h2><button id="status-toggle" class="toggle" type="button" aria-pressed="false">Table</button></div>
+      <div id="budgets"></div>
+      <div id="status-chart" class="chart"></div>
+      <div id="status-table" class="data-table" hidden></div>
+    </section>
+  </div>
+  <section id="pulls" class="card">
+    <div class="card-head"><h2>Pull requests</h2><div id="chips" class="chips"></div></div>
+    <div id="pr-table" class="pr-scroll"></div>
+  </section>
+  <div id="memory" class="halves">
+    <section class="card">
+      <div class="card-head"><h2>Heartbeat &amp; restarts</h2><button id="beats-toggle" class="toggle" type="button" aria-pressed="false">Table</button></div>
+      <div id="beats-chart" class="chart"></div>
+      <div id="beats-table" class="data-table" hidden></div>
       <div id="restarts" class="scroll muted"></div>
     </section>
-  </div>
-  <div class="column">
-    <section class="grow">
-      <h2>Timeline</h2>
-      <div id="timeline" class="scroll"></div>
-    </section>
-    <section id="memory-box" class="scroll">
-      <h2>Shift Memory</h2>
-      <table id="memory"></table>
+    <section class="card">
+      <div class="card-head"><h2>Shift Memory</h2><button id="memory-toggle" class="toggle" type="button" aria-pressed="false">Table</button></div>
+      <div id="memory-legend" class="legend"></div>
+      <div id="memory-chart" class="chart scroll"></div>
+      <div id="memory-table" class="data-table" hidden></div>
+      <p class="muted">Rules with 2+ failures go to the back of the queue; rejected rules are skipped</p>
     </section>
   </div>
-</main>
+  <section id="timeline" class="card">
+    <div class="card-head"><h2>Timeline</h2></div>
+    <div id="events" class="scroll"></div>
+  </section>
+</div>
 <script id="snapshot" type="application/json">null</script>
 <script>
 "use strict";
 const POLL_MS = 5000;
+const SVG_NS = "http://www.w3.org/2000/svg";
+const HOUR_MS = 3600000;
+const STEP_NAMES = ["select", "prepare", "fix", "test", "gate", "handover"];
+const FILTERS = [["all", "All"], ["ready", "Ready"], ["merged", "Merged"], ["rejected", "Rejected"], ["gave_up", "Gave up"]];
+const STATUSES = [["ready", "Ready", "--s1"], ["merged", "Merged", "--s2"], ["gave_up", "Gave up", "--s3"], ["rejected", "Rejected", "--s4"], ["queued", "Queued", "--s5"]];
+const OUTCOMES = [["successes", "successes", "--s1"], ["failures", "failures", "--s2"], ["rejections", "rejections", "--s5"]];
+const ATTEMPTS = [["passed", "Passed attempts", "--s1"], ["failed", "Failed attempts", "--s2"]];
+const TRUST = [["high", "--good"], ["medium", "--warn"], ["low", "--crit"]];
+const ICONS = {
+  item_ready: "✅", attempt_failed: "🔁", retry: "🔁", restart_detected: "⚡", resume: "⚡", shift_resumed: "⚡",
+  tirion_done: "🤖", scout_done: "🔭", triage_done: "🩺", shift_start: "🌙", shift_end: "🌙",
+};
+const STATUS_TONE = { ready: "good", merged: "good", gave_up: "crit", rejected: "crit", in_progress: "warn" };
+const NAV = ["overview", "activity", "pulls", "memory", "timeline"];
 const byId = (id) => document.getElementById(id);
+const view = { data: null, filter: "all", drawn: new Map() };
 
-/** Data only ever reaches the DOM through `textContent`. */
+/* DOM helpers. Data only ever reaches the DOM through `textContent`. */
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -111,147 +216,541 @@ function element(tag, className, text) {
   return node;
 }
 
+function box(tag, className, ...children) {
+  const node = element(tag, className);
+  node.append(...children);
+  return node;
+}
+
+function svg(tag, attributes, ...children) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
+  node.append(...children);
+  return node;
+}
+
+function svgText(x, y, text, anchor = "middle") {
+  const node = svg("text", { x, y, "text-anchor": anchor });
+  node.textContent = String(text);
+  return node;
+}
+
 function fill(id, children, empty) {
-  const nodes = children.length > 0 || !empty ? children : [element("span", "muted", empty)];
+  const nodes = children.length > 0 || !empty ? children : [element("p", "muted", empty)];
   byId(id).replaceChildren(...nodes);
 }
 
+/** Redraws only when what is shown changed, so that tooltips and scrolling survive a poll. */
+function changed(id, value) {
+  const key = JSON.stringify([value, byId(id).clientWidth]);
+  if (view.drawn.get(id) === key) return false;
+  view.drawn.set(id, key);
+  return true;
+}
+
+function link(url, text, className) {
+  if (!/^https?:\/\//.test(url || "")) return element("span", "muted", text);
+  const node = element("a", className, text);
+  node.href = url;
+  node.target = "_blank";
+  node.rel = "noopener noreferrer";
+  return node;
+}
+
+function dataTable(id, head, rows) {
+  const headRow = box("tr", "", ...head.map((value) => element("th", "", value)));
+  const body = rows.map((row) => box("tr", "", ...row.map((value) => element("td", "", value))));
+  fill(id, [box("table", "", box("thead", "", headRow), box("tbody", "", ...body))]);
+}
+
 const clockTime = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false }) : "–");
+const shortTime = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" }) : "–");
+const widthOf = (id) => byId(id).clientWidth || 640;
+const percentOf = (part, whole) => (whole > 0 ? Math.min(100, (part / whole) * 100) : 0);
 
-function renderHeader({ shift, heartbeat }) {
+function legendEntry(label, colour) {
+  const swatch = element("i");
+  swatch.style.background = "var(" + colour + ")";
+  return box("span", "", swatch, element("span", "", label));
+}
+
+function legend(id, series) {
+  fill(id, series.map(([, label, colour]) => legendEntry(label, colour)));
+}
+
+/** A bar of adjacent parts, each `[value, colour, label]`. */
+function stackedBar(parts, total, label, className) {
+  const bar = element("div", "meter " + className);
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", label);
+  bar.append(...parts.filter(([value]) => value > 0).map(([value, colour, title]) => {
+    const part = element("span");
+    part.style.width = percentOf(value, total) + "%";
+    if (colour) part.style.background = "var(" + colour + ")";
+    part.title = title;
+    return part;
+  }));
+  return bar;
+}
+
+function tooltip(host, x, y, text) {
+  const tip = element("div", "tooltip", text);
+  tip.style.left = Math.max(0, x) + "px";
+  tip.style.top = y + "px";
+  host.append(tip);
+  return tip;
+}
+
+/* Header and sidebar */
+function shiftState({ stopped, ended, paused }) {
+  if (stopped) return ["Stopped", "crit"];
+  if (ended) return ["Ended", "grey"];
+  return paused ? ["Paused", "warn"] : ["Running", "good"];
+}
+
+function renderHeader({ shift, heartbeat, links, now }) {
+  const [label, tone] = shiftState(shift);
+  byId("pill").className = "pill " + tone;
+  byId("pill").replaceChildren(element("span", "dot " + tone), element("span", "", label));
+  byId("shift-state").textContent = label;
+  byId("shift-dot").className = "dot " + tone;
+  byId("shift-ends").textContent = "ends at " + shortTime(shift.ends);
+  byId("updated").textContent = "last updated " + clockTime(now);
   byId("dot").className = heartbeat.alive ? "dot alive" : "dot";
-  byId("beat").textContent = "last heartbeat " + clockTime(heartbeat.last);
-  byId("paused").hidden = !shift.paused;
-  const state = byId("state");
-  state.hidden = !shift.stopped && !shift.ended;
-  state.textContent = shift.stopped ? "STOPPED" : "SHIFT ENDED";
-  byId("clock").textContent =
-    shift.hoursUnattended.toFixed(2) + " h unattended · started " + clockTime(shift.started) +
-    " · ends " + clockTime(shift.ends);
+  byId("dot").title = "last heartbeat " + clockTime(heartbeat.last);
+  const anchors = links ? [link(links.repoUrl, "Target repository ↗"), link(links.sonarUrl, "SonarQube project ↗")] : [];
+  fill("links", anchors.map((anchor) => box("div", "", anchor)));
 }
 
-function renderTiles({ statusCounts, counters }) {
-  const tiles = [
-    ["ready", statusCounts.ready],
-    ["in progress", statusCounts.in_progress],
-    ["gave up", statusCounts.gave_up],
-    ["merged / rejected", statusCounts.merged + " / " + statusCounts.rejected],
-    ["Tirion calls / budget", counters.tirionCalls + " / " + counters.tirionBudget],
-    ["PRs / budget", counters.prs + " / " + counters.prBudget],
+/* KPI row */
+function sparkline(values, label) {
+  const top = Math.max(1, ...values);
+  const series = values.length > 1 ? values : [0, ...values, 0].slice(0, 2);
+  const points = series.map((value, i) => (i / (series.length - 1)) * 196 + 2 + "," + (28 - (value / top) * 24)).join(" ");
+  const chart = svg("svg", { viewBox: "0 0 200 32", preserveAspectRatio: "none", role: "img", "aria-label": label + ": " + (values.join(", ") || "no data yet") });
+  chart.append(svg("polygon", { points: "2,30 " + points + " 198,30", fill: "var(--s1)", "fill-opacity": 0.1 }));
+  chart.append(svg("polyline", { points, fill: "none", stroke: "var(--s1)", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
+  return chart;
+}
+
+function kpiCard({ icon, label, value, sub, trend, trendLabel, meter }) {
+  const node = box("section", "card kpi", element("div", "kpi-icon", icon), element("div", "muted", label), element("b", "", value), element("div", "muted", sub));
+  if (meter !== undefined) node.append(stackedBar([[meter, "", "hours used"]], 100, Math.round(meter) + "% of the planned hours", ""));
+  node.append(sparkline(trend, trendLabel));
+  return node;
+}
+
+function renderKpis({ kpis, shift, readySeries, activityByHour }) {
+  const { high, medium, low } = kpis.trustCounts;
+  const planned = shift.plannedHours;
+  const cards = [
+    { icon: "✅", label: "PRs ready", value: kpis.ready, sub: "+" + kpis.readyLastHour + " in the last hour", trend: readySeries.map((p) => p.count), trendLabel: "PRs ready" },
+    { icon: "⏱️", label: "Hours unattended", value: shift.hoursUnattended.toFixed(1), sub: "of " + (planned === null ? "—" : planned.toFixed(1)) + " h planned", meter: percentOf(shift.hoursUnattended, planned), trend: activityByHour.map((h) => h.passed + h.failed), trendLabel: "Attempts per hour" },
+    { icon: "🎯", label: "First-attempt gate pass rate", value: kpis.firstPassRate === null ? "—" : kpis.firstPassRate + "%", sub: kpis.retriesFixed + " retries fixed by Tirion", trend: kpis.passRateTrend, trendLabel: "Pass rate" },
+    { icon: "🛡️", label: "Average Trust Score", value: kpis.averageTrust ?? "—", sub: high + " high · " + medium + " medium · " + low + " low", trend: kpis.trustTrend, trendLabel: "Average Trust Score" },
   ];
-  fill("tiles", tiles.map(([label, value]) => {
-    const tile = element("div", "tile");
-    tile.append(element("b", "", value), element("span", "", label));
-    return tile;
-  }));
+  fill("kpis", cards.map(kpiCard));
 }
 
-function renderNow({ current, steps }) {
-  const text = current ? current.rule + " in " + current.file : "Nothing in progress";
-  byId("current").textContent = text;
-  const at = current ? current.stepNumber : 0;
-  fill("steps", steps.map((name, index) => {
-    const number = index + 1;
-    let state = "";
-    if (number < at) state = " done";
-    else if (number === at) state = " current";
-    return element("div", "step" + state, name);
-  }));
+/* PRs ready over the shift */
+function tickStep(span) {
+  if (span <= HOUR_MS) return HOUR_MS / 4;
+  return span <= 3 * HOUR_MS ? HOUR_MS / 2 : HOUR_MS;
 }
 
-function pullRequestLink({ pr, prUrl }) {
-  if (!/^https?:\/\//.test(prUrl || "")) return element("span", "muted", "PR #" + pr);
-  const link = element("a", "", "PR #" + pr);
-  link.href = prUrl;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  return link;
-}
-
-function card(item) {
-  const node = element("div", "card");
-  const head = element("div", "row");
-  const trust = item.trustScore === null ? "no score" : item.trustScore + " " + item.trustLevel;
-  head.append(element("strong", "", item.rule), element("span", "badge " + (item.trustLevel || ""), trust));
-  const file = element("div", "file", item.file);
-  file.title = item.file;
-  const foot = element("div", "row");
-  const status = item.status.replace("_", " ") + " · " + item.attempts + " attempt(s)";
-  foot.append(element("span", "muted", status), pullRequestLink(item));
-  node.append(head, file, foot);
-  if (item.lastReason) node.append(element("div", "file", item.lastReason));
-  return node;
-}
-
-function renderCards({ items }) {
-  const cards = items.filter((item) => item.pr !== null).sort((a, b) => b.pr - a.pr).map(card);
-  fill("cards", cards, "No pull requests yet");
-}
-
-function mark(className, left, width) {
-  const node = element("div", className);
-  node.style.left = left + "%";
-  if (width !== undefined) node.style.width = width + "%";
-  return node;
-}
-
-/** One tick per heartbeat across the shift; a silence longer than two intervals is shaded red. */
-function renderStrip({ shift, heartbeat, heartbeats, now }) {
+function timeAxis({ shift, now }, width, height) {
   const start = Date.parse(shift.started || now);
-  const end = Math.max(Date.parse(shift.ends || now), start + 1);
-  const percent = (time) => Math.min(100, Math.max(0, ((time - start) / (end - start)) * 100));
-  const beats = heartbeats.map((time) => Date.parse(time));
-  const until = shift.ended || shift.stopped ? beats.at(-1) || start : Date.parse(now);
-  const points = [start, ...beats, Math.min(until, end)];
-  const limit = 2 * heartbeat.intervalMinutes * 60000;
-  const gaps = points.slice(1).flatMap((time, index) => {
-    const from = points[index];
-    return time - from > limit ? [mark("gap", percent(from), percent(time) - percent(from))] : [];
+  // `until` is now while the shift runs and its end once it is over.
+  const end = Math.max(Date.parse(shift.until || now), start + 60000);
+  const x = (time) => 32 + Math.min(1, Math.max(0, (time - start) / (end - start))) * (width - 44);
+  const every = tickStep(end - start);
+  const ticks = [];
+  for (let time = start; time <= end; time += every) {
+    const anchor = x(time) > width - 28 ? "end" : "middle";
+    ticks.push(svgText(x(time), height - 6, shortTime(new Date(time).toISOString()), anchor));
+  }
+  return { x, ticks };
+}
+
+function countAxis(max, width, y) {
+  const step = Math.max(1, Math.ceil(max / 4));
+  const nodes = [];
+  for (let value = 0; value <= max; value += step) {
+    nodes.push(svg("line", { x1: 32, x2: width - 12, y1: y(value), y2: y(value), class: "grid-line" }), svgText(24, y(value) + 4, value, "end"));
+  }
+  return nodes;
+}
+
+function restartMarkers(restarts, x, bottom) {
+  return restarts.filter((r) => r.event !== "resume").flatMap((r) => {
+    const at = x(Date.parse(r.time));
+    return [svg("line", { x1: at, x2: at, y1: 14, y2: bottom, class: "restart-line" }), svgText(at, 10, "restart")];
   });
-  fill("strip", [...gaps, ...beats.map((time) => mark("tick", percent(time)))]);
 }
 
-function renderRestarts({ restarts }) {
-  const lines = restarts.slice().reverse().map((entry) =>
-    element("div", "", [clockTime(entry.time), entry.event, entry.item, entry.detail].filter(Boolean).join(" · ")));
-  fill("restarts", lines, "No restarts or resumes");
+function addCrosshair(chart, host, series, x, bottom) {
+  const cross = svg("line", { y1: 14, y2: bottom, stroke: "var(--text)", "stroke-width": 1, visibility: "hidden" });
+  const hit = svg("rect", { x: 0, y: 0, width: "100%", height: bottom, fill: "transparent" });
+  let tip = null;
+  const hide = () => {
+    tip?.remove();
+    cross.setAttribute("visibility", "hidden");
+  };
+  hit.addEventListener("mousemove", (event) => {
+    const mouse = event.clientX - chart.getBoundingClientRect().left;
+    const point = series.reduce((best, p) => (Math.abs(x(Date.parse(p.time)) - mouse) < Math.abs(x(Date.parse(best.time)) - mouse) ? p : best));
+    const at = x(Date.parse(point.time));
+    hide();
+    cross.setAttribute("x1", at);
+    cross.setAttribute("x2", at);
+    cross.setAttribute("visibility", "visible");
+    const text = shortTime(point.time) + " · " + point.count + " ready · " + (point.pr === null ? point.item : "PR #" + point.pr);
+    tip = tooltip(host, Math.min(at + 8, host.clientWidth - 220), 20, text);
+  });
+  hit.addEventListener("mouseleave", hide);
+  chart.append(cross, hit);
 }
 
-function eventRow(entry) {
-  const row = element("div", "event " + entry.level);
-  const parts = [
-    entry.event,
-    entry.step === null ? "" : "step " + entry.step + "/6",
-    entry.item,
-    entry.message,
-  ];
-  row.append(
-    element("span", "", clockTime(entry.time)),
-    element("span", "", entry.agent),
-    element("span", "", parts.filter(Boolean).join(" · ")),
+function readyPath(series, x, y, until) {
+  let line = "M" + x(series.start) + "," + y(0);
+  for (const point of series.points) line += " H" + x(Date.parse(point.time)) + " V" + y(point.count);
+  return line + " H" + x(Math.max(until, Date.parse(series.points.at(-1).time)));
+}
+
+function drawReady(data) {
+  const { readySeries, restarts, shift, now } = data;
+  const [width, height, bottom] = [widthOf("ready-chart"), 240, 214];
+  const max = Math.max(4, readySeries.length);
+  const y = (value) => bottom - (value / max) * (bottom - 24);
+  const { x, ticks } = timeAxis(data, width, height);
+  const chart = svg("svg", { viewBox: "0 0 " + width + " " + height, height, role: "img", "aria-label": "Line chart: " + readySeries.length + " PRs ready over the shift" });
+  chart.append(...countAxis(max, width, y), ...ticks, ...restartMarkers(restarts, x, bottom));
+  const series = { start: Date.parse(shift.started || now), points: readySeries };
+  const until = Date.parse(shift.until || now);
+  const line = readyPath(series, x, y, until);
+  const end = x(Math.max(until, Date.parse(readySeries.at(-1).time)));
+  chart.append(
+    svg("path", { d: line + " V" + y(0) + " H" + x(series.start) + " Z", fill: "var(--s1)", "fill-opacity": 0.1 }),
+    svg("path", { d: line, fill: "none", stroke: "var(--s1)", "stroke-width": 2, "data-kind": "ready-line" }),
+    svg("circle", { cx: end, cy: y(readySeries.length), r: 4, fill: "var(--s1)" }),
   );
-  return row;
+  addCrosshair(chart, byId("ready-chart"), readySeries, x, bottom);
+  return chart;
 }
 
-function renderTimeline({ events }) {
-  fill("timeline", events.map(eventRow), "No events yet");
+function renderReady(data) {
+  const { readySeries, restarts, shift, nextCycleAt } = data;
+  if (!changed("ready-chart", [readySeries, restarts, shift.until && shift.until.slice(0, 16)])) return;
+  const empty = "No PRs yet - the first cycle starts at " + shortTime(nextCycleAt || shift.started);
+  fill("ready-chart", readySeries.length > 0 ? [drawReady(data)] : [], empty);
+  dataTable("ready-table", ["Time", "Ready", "PR", "Item"], readySeries.map((p) => [clockTime(p.time), p.count, p.pr ?? "—", p.item]));
 }
 
-function tableRow(tag, values) {
-  const row = element("tr");
-  row.append(...values.map((value) => element(tag, "", value)));
-  return row;
+/* Now working on */
+function stepNode(name, number, at) {
+  let state = "";
+  if (number < at) state = " done";
+  else if (number === at) state = " current";
+  return box("li", "step" + state, element("i", "", number < at ? "✓" : number), element("span", "", name));
+}
+
+function duration(from, to) {
+  const seconds = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+  return Math.floor(seconds / 60) + " min " + (seconds % 60) + " s";
+}
+
+/** The six steps; all grey when `at` is 0. */
+function stepper(at) {
+  return box("ol", "stepper", ...STEP_NAMES.map((name, index) => stepNode(name, index + 1, at)));
+}
+
+function nextUpNodes(nextUp) {
+  if (nextUp.length === 0) return [];
+  const rows = nextUp.map((item) => box("li", "", element("span", "", item.ruleName), element("div", "muted", item.file)));
+  return [element("strong", "", "Next up"), box("ul", "next-up", ...rows)];
+}
+
+function lastFinished(readySeries) {
+  const last = readySeries.at(-1);
+  if (!last) return "Nothing finished yet";
+  return "Last finished: " + (last.pr === null ? last.item : "PR #" + last.pr) + ", " + shortTime(last.time);
+}
+
+function idleNodes({ shift, nextCycleAt, statusCounts, nextUp, readySeries }) {
+  const over = shift.stopped || shift.ended;
+  const title = over ? "The shift is over" : "Next cycle at " + shortTime(nextCycleAt);
+  const left = statusCounts.queued;
+  return [
+    stepper(0),
+    element("strong", "", title),
+    element("p", "muted", left + (left === 1 ? " item" : " items") + " left in the queue"),
+    ...nextUpNodes(nextUp),
+    element("p", "muted", lastFinished(readySeries)),
+  ];
+}
+
+function renderCurrent(data) {
+  const { current, now } = data;
+  if (!current) {
+    fill("current", idleNodes(data));
+    return;
+  }
+  const time = current.stepStartedAt ? duration(current.stepStartedAt, now) + " in this step" : "step time unknown";
+  fill("current", [
+    element("strong", "", current.ruleName),
+    element("div", "muted", current.file),
+    stepper(current.stepNumber),
+    element("div", "muted", "Attempt " + current.attempt + " · " + time),
+  ]);
+}
+
+/* Night activity */
+function barSegment(host, shape, text) {
+  const { x, y, width, height, colour, rounded } = shape;
+  const r = rounded ? Math.min(4, height) : 0;
+  const d = "M" + x + "," + (y + height) + " V" + (y + r) + " Q" + x + "," + y + " " + (x + r) + "," + y +
+    " H" + (x + width - r) + " Q" + (x + width) + "," + y + " " + (x + width) + "," + (y + r) + " V" + (y + height) + " Z";
+  const segment = svg("path", { d, fill: "var(" + colour + ")" });
+  let tip = null;
+  segment.addEventListener("mouseenter", () => {
+    tip = tooltip(host, Math.min(x, host.clientWidth - 200), Math.max(0, y - 34), text);
+  });
+  segment.addEventListener("mouseleave", () => tip?.remove());
+  return segment;
+}
+
+function hourBar(host, hour, place) {
+  const { left, width, y, latest } = place;
+  const nodes = [];
+  let base = 0;
+  const present = ATTEMPTS.filter(([key]) => hour[key] > 0);
+  for (const [key, , colour] of present) {
+    const top = y(base + hour[key]);
+    const gap = base > 0 ? 2 : 0;
+    const shape = { x: left, y: top, width, height: Math.max(1, y(base) - top - gap), colour, rounded: key === present.at(-1)[0] };
+    const text = shortTime(hour.time) + " · " + hour.passed + " passed, " + hour.failed + " failed";
+    nodes.push(barSegment(host, shape, text));
+    if (latest) nodes.push(svgText(left + width + 6, top + 12, hour[key], "start"));
+    base += hour[key];
+  }
+  return nodes;
+}
+
+function drawHours(hours) {
+  const [width, height, bottom] = [widthOf("hours-chart"), 220, 196];
+  const max = Math.max(4, ...hours.map((h) => h.passed + h.failed));
+  const y = (value) => bottom - (value / max) * (bottom - 16);
+  const slot = (width - 44) / Math.max(8, hours.length);
+  const latest = hours.findLastIndex((h) => h.passed + h.failed > 0);
+  const chart = svg("svg", { viewBox: "0 0 " + width + " " + height, height, role: "img", "aria-label": "Stacked bars: passed and failed attempts per shift hour" });
+  chart.append(...countAxis(max, width, y));
+  const every = Math.max(1, Math.ceil(44 / slot));
+  hours.forEach((hour, index) => {
+    const barWidth = Math.min(32, slot * 0.6);
+    const left = 32 + index * slot + (slot - barWidth) / 2;
+    chart.append(...hourBar(byId("hours-chart"), hour, { left, width: barWidth, y, latest: index === latest }));
+    if (index % every === 0) chart.append(svgText(left + barWidth / 2, height - 6, shortTime(hour.time)));
+  });
+  return chart;
+}
+
+function renderHours({ activityByHour }) {
+  if (!changed("hours-chart", activityByHour)) return;
+  legend("hours-legend", ATTEMPTS);
+  const any = activityByHour.some((h) => h.passed + h.failed > 0);
+  fill("hours-chart", any ? [drawHours(activityByHour)] : [], "No finished attempts yet");
+  dataTable("hours-table", ["Hour", "Passed", "Failed"], activityByHour.map((h) => [shortTime(h.time), h.passed, h.failed]));
+}
+
+/* Budgets and status */
+function meterRow(name, value, total, figure) {
+  const bar = stackedBar([[Math.min(value, total), "", name]], total, name + " " + figure, "");
+  return box("div", "meter-row", element("span", "", name), bar, element("span", "muted", figure));
+}
+
+function statusEntry([, label, colour], count) {
+  const swatch = element("i");
+  swatch.style.background = "var(" + colour + ")";
+  return box("span", "", swatch, element("span", "", label), element("b", "", count));
+}
+
+function trustMix(counts) {
+  const parts = TRUST.map(([level, colour]) => [counts[level], colour, level + ": " + counts[level]]);
+  const total = parts.reduce((sum, [value]) => sum + value, 0);
+  const label = "Trust mix: " + parts.map(([, , text]) => text).join(", ");
+  const entries = TRUST.map(([level, colour]) => legendEntry(level + " " + counts[level], colour));
+  return [element("div", "trust-title", "Trust mix"), stackedBar(parts, total, label, "segments"), box("div", "legend", ...entries)];
+}
+
+function renderBudgets({ counters, shift, statusCounts, kpis }) {
+  const planned = shift.plannedHours;
+  fill("budgets", [
+    meterRow("Tirion calls", counters.tirionCalls, counters.tirionBudget, counters.tirionCalls + " / " + counters.tirionBudget),
+    meterRow("PRs opened", counters.prs, counters.prBudget, counters.prs + " / " + counters.prBudget),
+    meterRow("Hours", shift.hoursUnattended, planned ?? 0, shift.hoursUnattended.toFixed(1) + " / " + (planned === null ? "—" : planned.toFixed(1))),
+  ]);
+  const parts = STATUSES.map(([key, label, colour]) => [statusCounts[key], colour, label + ": " + statusCounts[key]]);
+  const total = parts.reduce((sum, [value]) => sum + value, 0);
+  const bar = stackedBar(parts, total, "Items by status: " + parts.map(([, , text]) => text).join(", "), "segments");
+  const entries = STATUSES.map((status) => statusEntry(status, statusCounts[status[0]]));
+  fill("status-chart", [bar, box("div", "status-legend", ...entries), ...trustMix(kpis.trustCounts)]);
+  const rows = STATUSES.map(([status, label]) => [label, statusCounts[status]]);
+  const trustRows = TRUST.map(([level]) => ["Trust " + level, kpis.trustCounts[level]]);
+  dataTable("status-table", ["Status", "Items"], [...rows, ...trustRows]);
+}
+
+/* Pull requests */
+function trustBadge({ trustScore, trustLevel }) {
+  if (trustScore === null) return element("span", "muted", "—");
+  const tone = { high: "good", medium: "warn", low: "crit" }[trustLevel];
+  return box("span", "pill " + tone, element("span", "dot " + tone), element("span", "", trustScore + " " + trustLevel));
+}
+
+function statusPill({ status }) {
+  const tone = STATUS_TONE[status] || "grey";
+  return box("span", "pill " + tone, element("span", "dot " + tone), element("span", "", status.replace("_", " ")));
+}
+
+function prRow(item) {
+  const file = element("div", "clip", item.file);
+  file.title = item.file;
+  const reason = element("div", "clip muted", item.lastReason || "");
+  reason.title = item.lastReason || "";
+  const cells = [
+    element("span", "", "#" + item.pr),
+    box("div", "", element("div", "", item.ruleName), element("div", "muted", item.rule)),
+    box("div", "", file, reason),
+    element("span", "", item.attempts),
+    trustBadge(item),
+    statusPill(item),
+    element("span", "", item.gate || "—"),
+    link(item.prUrl, "Review →", "review"),
+  ];
+  return box("tr", "", ...cells.map((cell) => box("td", "", cell)));
+}
+
+function renderPulls({ items, shift, nextCycleAt }) {
+  if (!changed("pr-table", [items, view.filter])) return;
+  const pulls = items.filter((item) => item.pr !== null && (view.filter === "all" || item.status === view.filter));
+  pulls.sort((a, b) => (b.trustScore ?? -1) - (a.trustScore ?? -1) || b.pr - a.pr);
+  const none = view.filter === "all" ? "No PRs yet - the first cycle starts at " + shortTime(nextCycleAt || shift.started) : "No pull requests match this filter";
+  if (pulls.length === 0) {
+    fill("pr-table", [], none);
+    return;
+  }
+  const head = ["PR #", "Rule", "File", "Attempts", "Trust", "Status", "Gate", ""].map((name) => element("th", "", name));
+  fill("pr-table", [box("table", "", box("thead", "", box("tr", "", ...head)), box("tbody", "", ...pulls.map(prRow)))]);
+}
+
+function renderChips() {
+  fill("chips", FILTERS.map(([key, label]) => {
+    const chip = element("button", "chip", label);
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", String(view.filter === key));
+    chip.addEventListener("click", () => {
+      view.filter = key;
+      renderChips();
+      if (view.data) renderPulls(view.data);
+    });
+    return chip;
+  }));
+}
+
+/* Heartbeat and restarts */
+function drawBeats(data) {
+  const { heartbeat, heartbeats, shift, now } = data;
+  const [width, height] = [widthOf("beats-chart"), 70];
+  const { x, ticks } = timeAxis(data, width, height);
+  const chart = svg("svg", { viewBox: "0 0 " + width + " " + height, height, role: "img", "aria-label": heartbeats.length + " heartbeats, longest gap " + heartbeat.longestGapMinutes + " minutes" });
+  const beats = heartbeats.map((time) => Date.parse(time));
+  const start = Date.parse(shift.started || now);
+  const points = shift.ended || shift.stopped ? [start, ...beats] : [start, ...beats, Date.parse(shift.until || now)];
+  const limit = 2 * heartbeat.intervalMinutes * 60000;
+  points.slice(1).forEach((time, i) => {
+    if (time - points[i] > limit) chart.append(svg("rect", { x: x(points[i]), y: 8, width: x(time) - x(points[i]), height: 34, fill: "var(--crit)", "fill-opacity": 0.15 }));
+  });
+  chart.append(...beats.map((time) => svg("rect", { x: x(time) - 1, y: 12, width: 2, height: 26, fill: "var(--s1)" })), ...ticks);
+  return chart;
+}
+
+function renderBeats(data) {
+  const { heartbeat, heartbeats, restarts, shift } = data;
+  const lines = restarts.slice().reverse().map((r) =>
+    element("div", "", clockTime(r.time) + " · " + r.text));
+  fill("restarts", lines, "No restarts or resumes");
+  if (!changed("beats-chart", [heartbeats, shift.until && shift.until.slice(0, 16)])) return;
+  const gap = element("p", "muted", "longest gap " + heartbeat.longestGapMinutes + " min");
+  fill("beats-chart", heartbeats.length > 0 ? [drawBeats(data), gap] : [], "No heartbeats yet");
+  dataTable("beats-table", ["#", "Heartbeat"], heartbeats.map((time, i) => [i + 1, clockTime(time)]));
+}
+
+/* Shift Memory */
+function ruleMeter(record) {
+  const parts = OUTCOMES.map(([key, label, colour]) => [record[key], colour, record[key] + " " + label]);
+  const total = parts.reduce((sum, [value]) => sum + value, 0);
+  const counts = parts.map(([, , text]) => text).join(" · ");
+  return box("div", "rule", element("div", "", record.rule), stackedBar(parts, total, record.rule + ": " + counts, ""), element("div", "muted", counts));
 }
 
 function renderMemory({ memory }) {
-  const rows = memory.map((r) => tableRow("td", [r.rule, r.successes, r.failures, r.rejections]));
-  const head = tableRow("th", ["rule", "successes", "failures", "rejections"]);
-  fill("memory", rows.length > 0 ? [head, ...rows] : [], "Nothing remembered yet");
+  if (!changed("memory-chart", memory)) return;
+  legend("memory-legend", OUTCOMES);
+  fill("memory-chart", memory.map(ruleMeter), "Nothing remembered yet");
+  dataTable("memory-table", ["Rule", "Successes", "Failures", "Rejections"], memory.map((r) => [r.rule, r.successes, r.failures, r.rejections]));
 }
 
+/* Timeline */
+/** A retry or restart keeps its own icon; any other warning or error shows as one. */
+function eventIcon({ event, level }) {
+  const own = Object.hasOwn(ICONS, event) ? ICONS[event] : "•";
+  const alarm = level === "warn" || level === "error";
+  return alarm && !"✅🔁⚡".includes(own) ? "⚠️" : own;
+}
+
+function eventRow(entry) {
+  const icon = element("span", "", eventIcon(entry));
+  icon.title = entry.event;
+  const text = box("div", "", element("div", "", entry.text), element("div", "muted", entry.subject && !entry.text.includes(entry.subject) ? entry.subject : entry.agent));
+  return box("div", "event " + entry.level, icon, element("span", "muted", clockTime(entry.time)), text);
+}
+
+function renderTimeline({ events }) {
+  if (!changed("events", events)) return;
+  fill("events", events.map(eventRow), "No events yet");
+}
+
+/* Wiring */
 function render(data) {
-  const views = [renderHeader, renderTiles, renderNow, renderCards, renderStrip, renderRestarts, renderTimeline, renderMemory];
-  for (const view of views) view(data);
+  view.data = data;
+  const views = [renderHeader, renderKpis, renderReady, renderCurrent, renderHours, renderBudgets, renderPulls, renderBeats, renderMemory, renderTimeline];
+  for (const draw of views) draw(data);
+}
+
+function bindToggle(name) {
+  const button = byId(name + "-toggle");
+  button.addEventListener("click", () => {
+    const table = byId(name + "-table");
+    table.hidden = !table.hidden;
+    byId(name + "-chart").hidden = !table.hidden;
+    button.setAttribute("aria-pressed", String(!table.hidden));
+    view.drawn.delete(name + "-chart");
+    if (view.data) render(view.data);
+  });
+}
+
+/** The nav link of the last section that has reached the top part of the window. */
+function highlightNav() {
+  const passed = NAV.filter((id) => byId(id).getBoundingClientRect().top <= 140);
+  const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+  const active = atEnd && window.scrollY > 0 ? NAV.at(-1) : (passed.at(-1) ?? NAV[0]);
+  for (const id of NAV) byId("nav-" + id).className = id === active ? "link active" : "link";
+}
+
+function start() {
+  for (const name of ["ready", "hours", "status", "beats", "memory"]) bindToggle(name);
+  renderChips();
+  document.addEventListener("scroll", highlightNav, { passive: true });
+  if (typeof window !== "undefined") window.addEventListener("resize", () => view.data && render(view.data));
 }
 
 async function poll() {
@@ -267,6 +766,7 @@ async function poll() {
   setTimeout(poll, POLL_MS);
 }
 
+start();
 const snapshot = JSON.parse(byId("snapshot").textContent);
 if (snapshot) {
   render(snapshot);

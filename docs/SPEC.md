@@ -551,12 +551,34 @@ with `node:http` and one self-contained page (inline CSS and JS, nothing loaded 
   stopped })` (`dashboard/data.ts`, pure) returns: `shift` (started, ends, hours unattended,
   paused, stopped, ended), `heartbeat` (interval, last, alive), `counters` (Tirion calls and PRs
   with their budgets), `statusCounts`, `current` (the item in progress and its step), `items`,
-  `events` (the last 60, newest first, with their level, leaving out `heartbeat`, `checkpoint` and
-  triage `skipped`; `triage_done` has the counts), `heartbeats`,
+  `events` (the last 60, newest first, with their level, leaving out `heartbeat`, `checkpoint`,
+  `step` and triage `skipped`; `triage_done` has the counts), `nextUp` (the next 3 unfinished items
+  of the `next` list in the last `triage_done`, else the ledger's queued ones), `heartbeats`,
   `restarts` (`restart_detected`, `resume`, `shift_resumed`) and `memory` (successes, failures and
   rejections per rule, for the allowed rules with a record and the rules in the ledger).
 - Events are read with `readEvents` since the shift in `state/shift.json` started; without one, as
   for the report. Hours unattended end at `shift_end`, and never pass the planned end.
-- The page fits 1280×720 without page scrolling; the PR cards and the timeline scroll in their panels.
+- For the charts, computed from all events of the shift: `readySeries` (time, cumulative count, item,
+  PR of each item's first `item_ready`), `activityByHour` (passed `item_ready` and failed
+  `attempt_failed` per shift hour), `kpis` (ready in total and in the last hour, first-attempt pass
+  rate = items whose first outcome of the shift passed, retries fixed, average Trust Score and counts
+  over the items that became ready this shift, running trends), `nextCycleAt` and `queued` from the
+  last heartbeat (without one, `queued` is the last `cycle_done`'s queued − ready − gaveUp, and it
+  is also the queued item status count), and `links` (target repository, SonarQube project). `shift` also has `until` and
+  `plannedHours`; `heartbeat` has `longestGapMinutes`; `current` has the rule name, step start time
+  and attempt; items have the rule name (a fixed short name per allowed rule) and gate (`OK` once
+  ready, `ERROR` when the last failure was the quality gate, else unknown); events have a sentence.
+- Look: light admin dashboard (navy `#1c1f4a` sidebar, orange `#f47230` accent, white cards). Chart
+  colours in fixed order `#257de0`, `#f47230`, `#00b894`, `#f2a600`, `#ee7fac`; state colours good
+  `#12b76a`, warning `#f79009`, critical `#f04438`, always with a label.
+- Sidebar with section links (active one highlighted), shift card and repository links; top bar with
+  status pill, last update and heartbeat dot; four KPI cards with trend lines; line chart of ready PRs
+  (restart markers, crosshair tooltip) beside the current item's 6-step stepper; stacked bars of
+  attempts per hour beside budget meters and the item status bar; PR table (filter chips, highest
+  trust first, sticky header, scrolls after 8 rows); heartbeat strip and restarts beside Shift
+  Memory; timeline (newest first, scrolls). Every chart has an `aria-label` and a "Table" toggle
+  (the KPI trend lines list their numbers in the `aria-label`).
+- Hand-written inline SVG and vanilla JS. Two-column rows collapse under 1100px; the sidebar becomes
+  a top bar under 800px. The page scrolls vertically.
 - The page polls every 5 s. The heartbeat dot is red when the last heartbeat is older than twice
   `loop.heartbeatMinutes`, or when there is none. Data reaches the DOM only through `textContent`.

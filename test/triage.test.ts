@@ -51,7 +51,7 @@ describe("triage", () => {
     const { queue } = await run({ items, ledger, log });
     expect(queue.map((i) => i.file)).toEqual(["index.js", "lib/b.js", "lib/c.js", "lib/a.js"]);
     expect(log).toHaveBeenCalledWith(
-      expect.objectContaining({ event: "triage_done", data: { queued: 4, skipped: 0 } }),
+      expect.objectContaining({ event: "triage_done", data: expect.objectContaining({ queued: 4, skipped: 0 }) }),
     );
   });
 });

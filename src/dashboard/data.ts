@@ -4,14 +4,18 @@ import type { Config } from "../config.ts";
 import type { Ledger } from "../state/ledger.ts";
 import type { RuleStats } from "../state/memory.ts";
 import type { Shift } from "../state/shift.ts";
-import { STEPS, type ItemStatus, type LedgerEntry, type StepId } from "../types.ts";
+import { isDone, STEPS, type ItemStatus, type LedgerEntry, type StepId } from "../types.ts";
+import { leftAfterCycle, ruleName, sentence, type SentenceContext } from "./sentences.ts";
 
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 const MAX_EVENTS = 60;
 const MAX_MESSAGE = 200;
+const NEXT_UP = 3;
 const LIFECYCLE = new Set(["shift_start", "shift_resumed", "shift_end"]);
 const INCIDENTS = new Set(["restart_detected", "resume", "shift_resumed"]);
+const OUTCOMES = new Set(["item_ready", "attempt_failed"]);
+const GATE_PASSED = new Set<ItemStatus>(["ready", "merged", "rejected"]);
 
 export type RuleMemory = RuleStats & { rule: string };
 
@@ -27,13 +31,23 @@ export interface DashboardInput {
   paused: boolean;
   /** The STOP file exists. */
   stopped: boolean;
+  /** The target repository and its SonarQube project. */
+  links?: DashboardLinks;
+}
+
+export interface DashboardLinks {
+  repoUrl: string;
+  sonarUrl: string;
 }
 
 export interface DashboardItem {
   id: string;
   rule: string;
+  ruleName: string;
   file: string;
   status: ItemStatus;
+  /** The quality gate of the pull request, when it is known. */
+  gate: "OK" | "ERROR" | null;
   attempts: number;
   trustScore: number | null;
   trustLevel: TrustLevel | null;
@@ -50,6 +64,9 @@ export interface CurrentItem {
   step: StepId | null;
   /** 1 to 6; 0 when unknown. */
   stepNumber: number;
+  ruleName: string;
+  stepStartedAt: string | null;
+  attempt: number;
 }
 
 export interface TimelineEvent {
@@ -60,6 +77,10 @@ export interface TimelineEvent {
   item: string | null;
   step: number | null;
   message: string;
+  /** A short sentence for people. */
+  text: string;
+  /** The item as rule short name and file. */
+  subject: string | null;
 }
 
 function detail({ message, data }: LogRecord): string {
@@ -69,9 +90,19 @@ function detail({ message, data }: LogRecord): string {
   return (message ?? pairs.join(" ")).slice(0, MAX_MESSAGE);
 }
 
-function timelineEvent(record: LogRecord): TimelineEvent {
+function sentenceContext({ ledger, budgets, shift }: DashboardInput): SentenceContext {
+  const subject = (id: string): string => {
+    const entry = ledger.entries[id];
+    return entry ? `${ruleName(entry.rule)} · ${entry.file}` : id;
+  };
+  return { subject, maxAttempts: budgets.maxAttempts, endsAt: shift?.endsAt ?? null };
+}
+
+function timelineEvent(record: LogRecord, context: SentenceContext): TimelineEvent {
   const { ts, agent, event, level = "info", item = null, step = null } = record;
-  return { time: ts, agent, event, level, item, step, message: detail(record) };
+  const texts = { message: detail(record), text: sentence(record, context) };
+  const subject = item === null ? null : context.subject(item);
+  return { time: ts, agent, event, level, item, step, subject, ...texts };
 }
 
 /** When the shift stopped counting: its `shift_end`, else now but never after its planned end. */
@@ -90,9 +121,13 @@ function shiftData({ events, shift, now, paused, stopped }: DashboardInput) {
   const started = shift?.startedAt ?? first?.ts ?? null;
   const { until, ended } = shiftClock(events, shift, now);
   const elapsed = started === null ? 0 : Math.max(0, until - Date.parse(started));
+  const ends = shift?.endsAt ?? null;
+  const planned = started === null || ends === null ? null : Date.parse(ends) - Date.parse(started);
   return {
     started,
-    ends: shift?.endsAt ?? null,
+    ends,
+    until: started === null ? null : new Date(until).toISOString(),
+    plannedHours: planned === null ? null : planned / HOUR_MS,
     hoursUnattended: elapsed / HOUR_MS,
     paused,
     stopped,
@@ -100,10 +135,23 @@ function shiftData({ events, shift, now, paused, stopped }: DashboardInput) {
   };
 }
 
-function heartbeatData(beats: string[], intervalMinutes: number, now: Date) {
+type ShiftData = ReturnType<typeof shiftData>;
+
+/** The longest silence from the shift start over the beats to its end (its last beat once over). */
+function longestGapMinutes(beats: string[], shift: ShiftData): number {
+  const times = beats.map((beat) => Date.parse(beat));
+  const over = shift.ended || shift.stopped;
+  if (shift.started !== null) times.unshift(Date.parse(shift.started));
+  if (!over && shift.until !== null) times.push(Date.parse(shift.until));
+  const gaps = times.slice(1).map((time, i) => time - times[i]);
+  return Math.round(Math.max(0, ...gaps) / MINUTE_MS);
+}
+
+function heartbeatData(beats: string[], input: DashboardInput, shift: ShiftData) {
+  const { heartbeatMinutes: intervalMinutes, now } = input;
   const last = beats.at(-1) ?? null;
   const alive = last !== null && now.getTime() - Date.parse(last) <= 2 * intervalMinutes * MINUTE_MS;
-  return { intervalMinutes, last, alive };
+  return { intervalMinutes, last, alive, longestGapMinutes: longestGapMinutes(beats, shift) };
 }
 
 function statusCounts(entries: LedgerEntry[]): Record<ItemStatus, number> {
@@ -120,19 +168,27 @@ function statusCounts(entries: LedgerEntry[]): Record<ItemStatus, number> {
   return counts;
 }
 
+function gateOf(status: ItemStatus, lastReason: string | null): DashboardItem["gate"] {
+  if (GATE_PASSED.has(status)) return "OK";
+  return lastReason?.startsWith("quality gate") ? "ERROR" : null;
+}
+
 function itemData(entry: LedgerEntry): DashboardItem {
   const { id, rule, file, status, attempts, trustScore, pr, prUrl, reason } = entry;
+  const lastReason = reason ?? attempts.findLast((a) => a.reason)?.reason ?? null;
   return {
     id,
     rule,
+    ruleName: ruleName(rule),
     file,
     status,
+    gate: gateOf(status, lastReason),
     attempts: attempts.length,
     trustScore: trustScore ?? null,
     trustLevel: trustScore === undefined ? null : levelOf(trustScore),
     pr: pr ?? null,
     prUrl: prUrl ?? null,
-    lastReason: reason ?? attempts.findLast((a) => a.reason)?.reason ?? null,
+    lastReason,
   };
 }
 
@@ -145,37 +201,154 @@ function currentItem(entries: LedgerEntry[], events: LogRecord[]): CurrentItem |
   if (!entry) return null;
   const { id, rule, file } = entry;
   const stepNumber = stepped?.step ?? 0;
-  return { id, rule, file, step: STEPS[stepNumber - 1] ?? null, stepNumber };
+  const open = entry.attempts.find((a) => a.endedAt === undefined);
+  return {
+    id,
+    rule,
+    ruleName: ruleName(rule),
+    file,
+    step: STEPS[stepNumber - 1] ?? null,
+    stepNumber,
+    stepStartedAt: stepped?.ts ?? null,
+    attempt: open?.n ?? entry.attempts.length + 1,
+  };
 }
 
-/** Heartbeats and checkpoints are noise; `triage_done` counts what triage skipped. */
+/** Heartbeats and checkpoints are noise, the Now card shows steps, `triage_done` counts skips. */
+const OFF_TIMELINE = new Set(["heartbeat", "checkpoint", "step"]);
+
 function onTimeline({ agent, event }: LogRecord): boolean {
-  if (event === "heartbeat" || event === "checkpoint") return false;
+  if (OFF_TIMELINE.has(event)) return false;
   return !(agent === "triage" && event === "skipped");
 }
 
-function incident(record: LogRecord) {
+function incident(record: LogRecord, context: SentenceContext) {
   const { ts, event, item = null } = record;
-  return { time: ts, event, item, detail: detail(record) };
+  return { time: ts, event, item, text: sentence(record, context) };
+}
+
+/** One point per item that became ready, with the running number of them. */
+function readySeries(events: LogRecord[]) {
+  const seen = new Map<string, LogRecord>();
+  for (const record of events) {
+    const item = record.item ?? "";
+    if (record.event === "item_ready" && !seen.has(item)) seen.set(item, record);
+  }
+  return [...seen].map(([item, { ts, data }], index) => {
+    const pr = typeof data?.pr === "number" ? data.pr : null;
+    return { time: ts, count: index + 1, item, pr };
+  });
+}
+
+/** Passed and failed attempts for every started hour of the shift. */
+function activityByHour(events: LogRecord[], { started, until }: ShiftData) {
+  if (started === null || until === null) return [];
+  const start = Date.parse(started);
+  const length = Math.max(1, Math.ceil((Date.parse(until) - start) / HOUR_MS));
+  const hours = Array.from({ length }, (_, i) => {
+    return { time: new Date(start + i * HOUR_MS).toISOString(), passed: 0, failed: 0 };
+  });
+  for (const { ts, event } of events.filter((e) => OUTCOMES.has(e.event))) {
+    const index = Math.floor((Date.parse(ts) - start) / HOUR_MS);
+    const hour = hours[Math.min(length - 1, Math.max(0, index))];
+    hour[event === "item_ready" ? "passed" : "failed"] += 1;
+  }
+  return hours;
+}
+
+/** Whether each item's first attempt of the shift passed, in the order they ended. */
+function firstOutcomes(events: LogRecord[]): Map<string, boolean> {
+  const first = new Map<string, boolean>();
+  for (const { event, item = "" } of events) {
+    if (OUTCOMES.has(event) && !first.has(item)) first.set(item, event === "item_ready");
+  }
+  return first;
+}
+
+/** The mean of the first 1, 2, … values, rounded. */
+function runningMean(values: number[]): number[] {
+  let sum = 0;
+  return values.map((value, i) => {
+    sum += value;
+    return Math.round(sum / (i + 1));
+  });
+}
+
+function kpiData({ events, ledger, now }: DashboardInput, series: ReturnType<typeof readySeries>) {
+  const first = firstOutcomes(events);
+  const passRateTrend = runningMean([...first.values()].map((passed) => (passed ? 100 : 0)));
+  const scores = series.flatMap(({ item }) => ledger.entries[item]?.trustScore ?? []);
+  const trustTrend = runningMean(scores);
+  const trustCounts: Record<TrustLevel, number> = { high: 0, medium: 0, low: 0 };
+  for (const score of scores) trustCounts[levelOf(score)] += 1;
+  const hourAgo = now.getTime() - HOUR_MS;
+  return {
+    ready: series.length,
+    readyLastHour: series.filter((point) => Date.parse(point.time) > hourAgo).length,
+    firstPassRate: passRateTrend.at(-1) ?? null,
+    passRateTrend,
+    retriesFixed: series.filter(({ item }) => first.get(item) === false).length,
+    averageTrust: trustTrend.at(-1) ?? null,
+    trustTrend,
+    trustCounts,
+  };
+}
+
+/** What the last heartbeat said about the loop; else what the last cycle left in the queue. */
+function cycleData(beat: LogRecord | undefined, events: LogRecord[]) {
+  const { nextCycleAt, queued } = beat?.data ?? {};
+  const cycle = events.findLast((e) => e.event === "cycle_done");
+  const left = cycle ? leftAfterCycle(cycle) : null;
+  return {
+    nextCycleAt: typeof nextCycleAt === "string" ? nextCycleAt : null,
+    queued: typeof queued === "number" ? queued : left,
+  };
+}
+
+type Queued = Pick<LedgerEntry, "id" | "rule" | "file">;
+
+/** The first items of the last triage queue that are not finished; else the ledger's queued ones. */
+function nextUp({ entries }: Ledger, events: LogRecord[]) {
+  const listed = events.findLast((e) => e.event === "triage_done")?.data?.next;
+  const queue: Queued[] = Array.isArray(listed)
+    ? (listed as Queued[])
+    : Object.values(entries).filter((e) => e.status === "queued");
+  return queue
+    .filter(({ id }) => !isDone(entries[id]?.status))
+    .slice(0, NEXT_UP)
+    .map(({ rule, file }) => ({ ruleName: ruleName(rule), file }));
 }
 
 /** Everything the dashboard shows, as one JSON object. */
 export function dashboardData(input: DashboardInput) {
   const { ledger, events, now, budgets, memoryStats } = input;
   const entries = Object.values(ledger.entries);
-  const heartbeats = events.filter((e) => e.event === "heartbeat").map((e) => e.ts);
+  const beats = events.filter((e) => e.event === "heartbeat");
+  const heartbeats = beats.map((e) => e.ts);
   const { tirionCalls, prsOpened } = ledger.counters;
+  const shift = shiftData(input);
+  const series = readySeries(events);
+  const cycle = cycleData(beats.at(-1), events);
+  const counts = statusCounts(entries);
+  const context = sentenceContext(input);
   return {
     now: now.toISOString(),
-    shift: shiftData(input),
-    heartbeat: heartbeatData(heartbeats, input.heartbeatMinutes, now),
+    shift,
+    links: input.links ?? null,
+    heartbeat: heartbeatData(heartbeats, input, shift),
+    readySeries: series,
+    activityByHour: activityByHour(events, shift),
+    kpis: kpiData(input, series),
+    ...cycle,
+    nextUp: nextUp(ledger, events),
     counters: {
       tirionCalls,
       tirionBudget: budgets.tirionCallsPerNight,
       prs: prsOpened,
       prBudget: budgets.prsPerNight,
     },
-    statusCounts: statusCounts(entries),
+    // The ledger only knows items that were started, so the loop's own count wins.
+    statusCounts: { ...counts, queued: cycle.queued ?? counts.queued },
     steps: [...STEPS],
     current: currentItem(entries, events),
     items: entries.map(itemData),
@@ -183,9 +356,9 @@ export function dashboardData(input: DashboardInput) {
       .filter(onTimeline)
       .slice(-MAX_EVENTS)
       .reverse()
-      .map(timelineEvent),
+      .map((record) => timelineEvent(record, context)),
     heartbeats,
-    restarts: events.filter((e) => INCIDENTS.has(e.event)).map(incident),
+    restarts: events.filter((e) => INCIDENTS.has(e.event)).map((record) => incident(record, context)),
     memory: memoryStats,
   };
 }

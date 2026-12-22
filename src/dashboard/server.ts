@@ -7,13 +7,13 @@ import { pauseFile } from "../integrations/telegramBot.ts";
 import { loadLedger, writeTextAtomic, type Ledger } from "../state/ledger.ts";
 import type { ShiftMemory } from "../state/memory.ts";
 import { loadShift } from "../state/shift.ts";
-import { dashboardData, type DashboardData, type RuleMemory } from "./data.ts";
+import { dashboardData, type DashboardData, type DashboardLinks, type RuleMemory } from "./data.ts";
 
 const HOST = "127.0.0.1";
 const SNAPSHOT_SLOT = '<script id="snapshot" type="application/json">null</script>';
 
 export interface SourceOptions {
-  config: Pick<Config, "budgets" | "loop" | "policy">;
+  config: Pick<Config, "budgets" | "loop" | "policy"> & Partial<Pick<Config, "target" | "sonar">>;
   memory: Pick<ShiftMemory, "ruleStats">;
   stateDir?: string;
   runsDir?: string;
@@ -58,6 +58,15 @@ async function memoryStats(
   return stats;
 }
 
+function linksOf({ target, sonar }: SourceOptions["config"]): DashboardLinks | undefined {
+  if (!target || !sonar) return undefined;
+  const base = sonar.baseUrl.replace(/\/$/, "");
+  return {
+    repoUrl: `https://github.com/${target.repo}`,
+    sonarUrl: `${base}/project/overview?id=${encodeURIComponent(sonar.projectKey)}`,
+  };
+}
+
 /** The dashboard's data from `state/` and `runs/`. */
 export function createStateReader(options: SourceOptions): ReadState {
   const { config, memory, stateDir = "state", runsDir = "runs", stopFile = "STOP" } = options;
@@ -92,6 +101,7 @@ export function createStateReader(options: SourceOptions): ReadState {
       heartbeatMinutes: config.loop.heartbeatMinutes,
       paused: existsSync(pauseFile(stateDir)),
       stopped: existsSync(stopFile),
+      links: linksOf(config),
     });
 }
 

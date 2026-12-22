@@ -59,6 +59,9 @@ async function policyReason(item: WorkItem, input: TriageInput): Promise<string 
   return undefined;
 }
 
+/** More than the dashboard shows, since a cycle finishes some of them. */
+const LISTED_NEXT = 10;
+
 function queueOrder(
   ledger: Ledger,
   downgraded: Set<string>,
@@ -88,7 +91,9 @@ export async function triage(input: TriageInput): Promise<TriageResult> {
     else queue.push(item);
   }
   queue.sort(queueOrder(input.ledger, downgraded));
-  const data = { queued: queue.length, skipped: skipped.length };
+  // `next` is for the dashboard's "next up" list.
+  const next = queue.slice(0, LISTED_NEXT).map(({ id, rule, file }) => ({ id, rule, file }));
+  const data = { queued: queue.length, skipped: skipped.length, next };
   input.log?.({ agent: "triage", event: "triage_done", data });
   return { queue, skipped };
 }

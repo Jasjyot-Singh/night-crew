@@ -2,7 +2,6 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createStateReader,
@@ -11,6 +10,7 @@ import {
   snapshotPage,
   startDashboard,
 } from "../src/dashboard/server.ts";
+import { descendants, runPage } from "./fakeDom.ts";
 import { emptyLedger, fakeMemory, ledgerEntry, policy, workItem } from "./flowFakes.ts";
 import { useTempDir } from "./helpers.ts";
 
@@ -104,36 +104,6 @@ describe("dashboard server", () => {
   });
 });
 
-/** Just enough of a DOM to run the page's script; it records the text put into it. */
-function runPage(html: string): string[] {
-  const texts: string[] = [];
-  const nodes = new Map<string, object>();
-  const node = () => {
-    let text = "";
-    return {
-      style: {},
-      append: () => {},
-      replaceChildren: () => {},
-      get textContent() {
-        return text;
-      },
-      set textContent(value: string) {
-        text = value;
-        texts.push(value);
-      },
-    };
-  };
-  const snapshot = /<script id="snapshot" type="application\/json">(.*?)<\/script>/s.exec(html)?.[1];
-  const script = /<script>(.*?)<\/script>/s.exec(html)?.[1] ?? "";
-  const getElementById = (id: string) => {
-    if (id === "snapshot") return { textContent: snapshot };
-    if (!nodes.has(id)) nodes.set(id, node());
-    return nodes.get(id);
-  };
-  runInNewContext(script, { document: { getElementById, createElement: node } });
-  return texts;
-}
-
 describe("snapshot export", () => {
   it("embeds the data so that it cannot break out of its script", async () => {
     const path = join(temp(), "out", "snapshot.html");
@@ -142,7 +112,56 @@ describe("snapshot export", () => {
     expect(html).not.toContain("</script><img");
     const json = /type="application\/json">(.*?)<\/script>/s.exec(html)?.[1] ?? "";
     expect(JSON.parse(json).items[0].lastReason).toBe(hostile);
-    expect(runPage(html)).toEqual(expect.arrayContaining([hostile, item.rule]));
+    expect(runPage(html).texts).toEqual(expect.arrayContaining([hostile, item.rule]));
+  });
+
+  it("renders the PR table and the line chart without throwing", async () => {
+    const data = await setUp().read();
+    data.readySeries = [{ time: "2026-12-22T22:30:00Z", count: 1, item: item.id, pr: 7 }];
+    data.restarts = [{ time: "2026-12-22T22:20:00Z", event: "restart_detected", item: item.id, text: "Restart detected" }];
+    const page = runPage(snapshotPage(loadPage(), data));
+    const chart = descendants(page.byId("ready-chart"));
+    expect(chart.some((n) => n.attributes["data-kind"] === "ready-line")).toBe(true);
+    expect(chart.map((n) => n.textContent)).toContain("restart");
+    const rows = descendants(page.byId("pr-table")).filter((n) => n.tag === "tr");
+    expect(rows).toHaveLength(2);
+    page.byId("ready-toggle").listeners.click();
+    expect(page.byId("ready-chart").hidden).toBe(false);
+  });
+
+  it("renders friendly empty states", async () => {
+    const data = await setUp().read();
+    data.items = [];
+    const { texts } = runPage(snapshotPage(loadPage(), data));
+    expect(texts).toEqual(expect.arrayContaining([expect.stringContaining("No PRs yet - the first cycle")]));
+  });
+
+  it("shows the stepper and what comes next while idle", async () => {
+    const data = await setUp().read();
+    data.current = null;
+    data.statusCounts.queued = 24;
+    data.nextUp = [{ ruleName: "Use includes()", file: "lib/next.js" }];
+    data.readySeries = [{ time: "2026-12-22T22:30:00Z", count: 1, item: item.id, pr: 7 }];
+    const page = runPage(snapshotPage(loadPage(), data));
+    const card = descendants(page.byId("current"));
+    expect(card.filter((n) => n.tag === "li").length).toBe(7);
+    const texts = card.map((n) => n.textContent);
+    expect(texts).toEqual(expect.arrayContaining(["24 items left in the queue", "lib/next.js"]));
+    expect(texts.some((t) => t.startsWith("Next cycle at "))).toBe(true);
+    expect(texts.some((t) => t.startsWith("Last finished: PR #7, "))).toBe(true);
+    data.shift.ended = true;
+    expect(runPage(snapshotPage(loadPage(), data)).texts).toContain("The shift is over");
+  });
+
+  it("ticks the line chart from the shift start to now", async () => {
+    const data = await setUp().read();
+    data.readySeries = [{ time: "2026-12-22T22:10:00Z", count: 1, item: item.id, pr: 7 }];
+    const page = runPage(snapshotPage(loadPage(), data));
+    const chart = descendants(page.byId("ready-chart"));
+    const ticks = chart.filter((n) => n.tag === "text" && /^\d\d:\d\d$/.test(n.textContent));
+    expect(ticks).toHaveLength(5);
+    const line = chart.find((n) => n.attributes["data-kind"] === "ready-line");
+    expect(line?.attributes.d.endsWith("H628")).toBe(true);
   });
 
   it("rejects a page without a place for the data", async () => {
