@@ -1,0 +1,315 @@
+# Night Crew — engineering spec
+
+Night Crew is a team of agents, running on **Omega** (`@future-agi/omega-core`), that fixes safe
+SonarQube issues in a target GitHub repository overnight. Every code change is written by **Tirion**
+(Sonar's coding agent, run headlessly), checked by the target's tests, and only becomes a
+ready-for-review pull request after the **SonarQube quality gate** passes on that PR.
+
+This file is the source of truth for the implementation. Build exactly this.
+
+## 0. Ground rules for the code
+
+- Node.js 22.18+ running TypeScript **directly** (`node src/cli.ts`): use only erasable TypeScript
+  syntax (no `enum`, no `namespace`, no parameter properties). `tsconfig.json` sets
+  `"erasableSyntaxOnly": true, "allowImportingTsExtensions": true, "noEmit": true, "strict": true,
+  "module": "nodenext", "target": "es2023"`. Import local files with the `.ts` extension.
+- ESM only (`"type": "module"`).
+- No runtime dependencies beyond `@future-agi/omega-core`, `@future-agi/omega-sdk`,
+  `@future-agi/omega-memory`. Use the built-in `fetch`, `node:child_process`, `node:fs`.
+  Load `.env` with `process.loadEnvFile()` when the file exists. Dev dependencies: `vitest`,
+  `@vitest/coverage-v8`, `typescript`, `@types/node`.
+- Never install anything from the `@omega` scope.
+- Keep functions small (SonarQube cognitive complexity ≤ 15), no unused code, no `any` where a type
+  is easy, no swallowed errors (log them). Code must pass the SonarQube "Sonar way" quality gate.
+- Every module has Vitest unit tests in `test/` using fakes or recorded JSON fixtures. No test calls
+  the network, Tirion, git remotes or GitHub.
+- Windows and Linux must both work: build paths with `node:path`, spawn processes with an args
+  array; when a command string from config must run (e.g. `npm test`), spawn it with `shell: true`.
+
+## 1. Layout
+
+```
+src/
+  cli.ts                  # entry: `run`, `once`, `scout`, `status`
+  config.ts               # load + validate nightcrew.config.json and env
+  types.ts                # shared types (Issue, WorkItem, LedgerEntry, StepResult, ...)
+  state/logger.ts         # runs/<date>.jsonl + runs/<date>.log + heartbeat
+  state/ledger.ts         # state/ledger.json, atomic writes
+  state/checkpoints.ts    # Omega checkpoint saver + loader per work item
+  integrations/exec.ts    # runCommand(cmd, args, opts) -> {code, stdout, stderr, durationMs}
+  integrations/sonar.ts   # SonarQube Cloud Web API client
+  integrations/github.ts  # GitHub REST/GraphQL client
+  integrations/git.ts     # git worktree/branch/commit/push/diff helpers
+  integrations/tirion.ts  # Tirion headless runner (Omega CommandSubagentRunner)
+  agents/scout.ts         # fetch + normalise + group issues
+  agents/triage.ts        # safety policy -> work queue + skipped list
+  agents/fixer.ts         # prompt building + Tirion call + diff guard
+  agents/gatekeeper.ts    # tests, push, PR, gate polling, verdict
+  agents/reporter.ts      # (later phase) morning report
+  workflow/issueFlow.ts   # the 6-step Omega workflow for one work item
+  loop/nightly.ts         # cycles, budgets, STOP file, heartbeat
+test/                     # vitest
+runs/                     # logs (committed)
+state/                    # ledger + checkpoints (git-ignored)
+workspace/                # target clone + worktrees (git-ignored)
+nightcrew.config.json
+```
+
+## 2. Configuration
+
+`nightcrew.config.json` (validated in `config.ts`; a missing or wrong field throws a clear error
+naming the field):
+
+```json
+{
+  "target": {
+    "repo": "OWNER/night-crew-target",
+    "baseBranch": "main",
+    "localPath": "workspace/target",
+    "worktreesPath": "workspace/worktrees",
+    "installCommand": "npm install --ignore-scripts --no-audit --no-fund",
+    "testCommand": "npm test",
+    "testTimeoutSec": 300
+  },
+  "sonar": { "baseUrl": "https://sonarcloud.io", "organization": "ORG", "projectKey": "KEY" },
+  "policy": {
+    "allowedRules": ["javascript:S3504"],
+    "excludedPaths": ["node_modules/", "test/", "benchmarks/", ".github/"],
+    "testedPaths": ["lib/", "examples/", "index.js"],
+    "maxIssuesPerItem": 10,
+    "maxFilesChanged": 1,
+    "maxChangedLines": 80,
+    "recentChangeHours": 24
+  },
+  "budgets": { "tirionCallsPerNight": 60, "prsPerNight": 15, "maxAttempts": 3 },
+  "loop": { "cycleMinutes": 20, "heartbeatMinutes": 5, "hours": 8 },
+  "tirion": { "command": "tirion", "timeoutSec": 900, "extraArgs": [] }
+}
+```
+
+Env (`.env`, never committed): `SONAR_TOKEN`, `SONAR_ORG` (overrides `sonar.organization` when
+set), `GITHUB_TOKEN` (optional: when absent, `github.ts` gets a token by running `gh auth token`),
+`TIRION_PATH` (optional override for `tirion.command`).
+
+## 3. Core types (`src/types.ts`)
+
+```ts
+export interface SonarIssue { key: string; rule: string; severity: string; type: string;
+  file: string; line?: number; message: string; effort?: string; }   // file = path inside repo
+export interface WorkItem { id: string; rule: string; file: string; issues: SonarIssue[];
+  branch: string; }  // one item = one rule in one file
+export type ItemStatus = "queued" | "in_progress" | "ready" | "gave_up" | "skipped";
+export interface Attempt { n: number; startedAt: string; endedAt?: string; outcome?: string;
+  reason?: string; commit?: string; tirionCostUsd?: number; diff?: DiffStats; }
+export interface DiffStats { files: string[]; added: number; removed: number; }
+export interface LedgerEntry { id: string; rule: string; file: string; issueKeys: string[];
+  status: ItemStatus; branch: string; pr?: number; prUrl?: string; attempts: Attempt[];
+  reason?: string; updatedAt: string; }
+```
+
+- `WorkItem.id` = `${ruleSlug}--${fileSlug}` where `ruleSlug` is the rule with `:` replaced by `-`
+  (e.g. `javascript-S3504`) and `fileSlug` is the file path with every char outside `[A-Za-z0-9]`
+  replaced by `-`, lower-cased, collapsed, max 60 chars. Deterministic: the same rule + file always
+  gives the same id.
+- `WorkItem.branch` = `nightshift/${id}`.
+
+## 4. State
+
+### 4.1 Logger (`state/logger.ts`)
+- `createLogger({ dir = "runs", now = () => new Date() })` returns `log(event)` where `event` is
+  `{ agent, event, level?, item?, step?, attempt?, data? }`.
+- Each call appends one JSON line `{ ts, level, agent, event, item, step, attempt, data }` to
+  `runs/<YYYY-MM-DD>.jsonl` and one readable line to `runs/<YYYY-MM-DD>.log`, e.g.
+  `[2026-12-23 03:12:07] fixer      tirion_done  item=javascript-S3504--lib-router-js step=3/6 attempt=1  cost=$0.04`.
+  The date in the filename is the local date when the process **started** (so a night stays in one
+  file).
+- `startHeartbeat(log, everyMs, statusFn)` logs `heartbeat` with `statusFn()` data on an interval;
+  returns a stop function. The interval is `unref()`'d.
+- Also echo the readable line to stdout.
+
+### 4.2 Ledger (`state/ledger.ts`)
+- `loadLedger(path = "state/ledger.json")` → `{ entries: Record<string, LedgerEntry>, counters:
+  { tirionCalls: number, prsOpened: number, night: string } }` (empty when missing).
+- `saveLedger(ledger, path)`: write `path.tmp` then `renameSync` (atomic). Create the dir.
+- Helpers: `upsertEntry`, `setStatus(ledger, id, status, reason?)`, `startAttempt`, `endAttempt`.
+- `resetNightCountersIfNewNight(ledger, now)`: counters reset when the local date changes.
+
+### 4.3 Checkpoints (`state/checkpoints.ts`)
+- Directory per item: `state/checkpoints/<itemId>/`.
+- `checkpointSaver(dir, log)` returns an Omega `onEvent` handler exactly like cookbook 39: on
+  `workflow.checkpointed`, write `checkpoint.json` via tmp+rename and append
+  `{ phase, superstep, completed, next, at }` to `checkpoints.jsonl`; also `log` a `checkpoint`
+  event with the step name of the last completed node.
+- `loadCheckpoint(dir)` → saved `{ workflowRunId, checkpoint }` or `undefined`.
+- `clearCheckpoint(dir)` removes the directory (called after an item finishes).
+
+## 5. Integrations
+
+### 5.1 exec (`integrations/exec.ts`)
+`runCommand(command, args, { cwd, timeoutMs, shell?, input?, env? })` → Promise of
+`{ code, stdout, stderr, durationMs, timedOut }`. Never throws on non-zero exit. Kills the process
+tree on timeout. Output capped at 1 MB per stream.
+
+### 5.2 SonarQube Cloud (`integrations/sonar.ts`)
+`createSonarClient({ baseUrl, token, organization, projectKey, fetchFn = fetch })` with:
+- `searchIssues({ pullRequest?, rules?, statuses? })`: GET `/api/issues/search` with
+  `componentKeys=<projectKey>`, `organization`, `resolved=false`, `ps=500`, page `p` until all
+  pages are read (`paging.total`). Map each issue to `SonarIssue` (`file` = `component` with the
+  `"<projectKey>:"` prefix removed). Pass `pullRequest` when given.
+- `getRule(key)`: GET `/api/rules/show?key=..&organization=..` → `{ key, name, description }` where
+  description is the rule's markdown/HTML stripped to plain text, max 1500 chars. Cache in memory.
+- `getQualityGate({ pullRequest })`: GET `/api/qualitygates/project_status?projectKey=..&pullRequest=..`
+  → `{ status: "OK" | "ERROR" | "NONE", conditions: [{ metric, status, actual, threshold }] }`.
+  A 404 returns `{ status: "NONE", conditions: [] }`.
+- Auth header `Authorization: Bearer <token>`. Non-2xx (other than the 404 above) throws an error
+  that includes the status and path but never the token. Retry 429/5xx up to 3 times with backoff.
+
+### 5.3 GitHub (`integrations/github.ts`)
+`createGitHubClient({ repo: "owner/name", token, fetchFn = fetch })`. Token: `GITHUB_TOKEN` or the
+output of `gh auth token`. Methods:
+- `findPullRequest(branch)`: GET `/repos/{repo}/pulls?head={owner}:{branch}&state=all` → first PR
+  `{ number, url, state, draft, nodeId, headSha, merged }` or `undefined`.
+- `createPullRequest({ branch, base, title, body, draft: true })`.
+- `markReadyForReview(nodeId)`: GraphQL `markPullRequestReadyForReview`.
+- `upsertComment(number, marker, body)`: find an issue comment whose body contains the marker
+  (`<!-- nightcrew:<itemId> -->`); PATCH it, else POST a new one. Body always contains the marker.
+- `addLabels(number, labels)`, `closePullRequest(number, comment?)`.
+- `listCheckRuns(sha)`: GET `/repos/{repo}/commits/{sha}/check-runs` →
+  `[{ name, status, conclusion }]`.
+- Base `https://api.github.com`, headers `Authorization: Bearer`, `Accept:
+  application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `User-Agent: night-crew`.
+  Same error/retry rules as Sonar.
+
+### 5.4 git (`integrations/git.ts`) — all via `runCommand("git", [...])`
+- `ensureClone({ repo, localPath, baseBranch })`: clone `https://github.com/{repo}.git` if missing,
+  else `git fetch origin` and hard-reset the clone's `baseBranch` to `origin/<baseBranch>`.
+- `remoteBranchExists(localPath, branch)`: `git ls-remote --heads origin <branch>`.
+- `prepareWorktree({ localPath, worktreesPath, itemId, branch, baseBranch })`: if the worktree dir
+  exists and is a valid worktree on `branch`, reuse it. Else if the remote branch exists, create the
+  worktree from `origin/<branch>`; else create the branch from `origin/<baseBranch>`. Returns
+  `{ dir, baseSha, reused }`.
+- `diffStats(dir, baseRef)`: `git diff --numstat <baseRef>` + untracked files → `DiffStats`.
+- `commitAll(dir, message)`: `git add -A` then `git commit -m` (returns new sha; returns
+  `undefined` when nothing to commit).
+- `push(dir, branch)`: `git push -u origin <branch>` (never force).
+- `headSha(dir)`, `resetHard(dir, ref)`, `removeWorktree(localPath, dir)`.
+- `recentlyChanged(localPath, file, hours)`: `git log --since=<hours>.hours -- <file>` non-empty.
+- Commits use author `Night Crew <night-crew@users.noreply.github.com>` via `-c user.name -c user.email`.
+
+### 5.5 Tirion (`integrations/tirion.ts`)
+Run Tirion as an Omega CLI subagent (cookbook 52 pattern) using `CommandSubagentRunner`,
+`createShellSubagentProfile` and `LocalSandbox` from `@future-agi/omega-core`.
+- `runTirion({ prompt, cwd, timeoutSec, command, extraArgs, runner? })`:
+  profile command = resolved Tirion path; args = `["--prompt", "-", "--format", "result-json",
+  "--access", "workspace", "--prompt-permission-mode", "auto-approve-ask", "--timeout",
+  String(timeoutSec), "--quiet", ...extraArgs]`; the task (prompt) is written to stdin.
+  The sandbox is `new LocalSandbox({ mode: "local", root: cwd, inheritEnv: true })` (Tirion needs
+  the user's profile env to find its credentials).
+- Parse stdout as the `result-json` aggregate when possible; return
+  `{ ok, exitCode, summary, costUsd?, raw, durationMs }`. `ok` = exit code 0. Never throw on a
+  failed run; throw only when the binary cannot be started.
+- Exported pure helper `parseTirionResult(stdout)` (unit-tested with fixtures) that tolerates
+  unknown shapes: looks for a final answer text and a total cost number if present.
+
+## 6. Agents
+
+### 6.1 Scout (`agents/scout.ts`)
+`scout({ sonar, log })` → `SonarIssue[]` of open issues for the project's main branch;
+`groupIssues(issues, maxPerItem)` → `WorkItem[]` (group by rule + file; split groups larger than
+`maxPerItem` into chunks; chunk ids get `--part2`, `--part3`…). Logs `scout_done` with counts by rule.
+
+### 6.2 Triage (`agents/triage.ts`)
+`triage({ items, policy, ledger, isRecentlyChanged, memoryAdvice? })` → `{ queue: WorkItem[],
+skipped: { item, reason }[] }`. Pure apart from the injected `isRecentlyChanged(file)`.
+Rules, in order (first failing rule is the reason):
+1. ledger entry already `ready` or `gave_up` → not queued and not reported (done before).
+2. rule not in `allowedRules` → `rule not on the safe allowlist`.
+3. file under an `excludedPaths` prefix → `excluded path`.
+4. file not under any `testedPaths` prefix → `no tests cover this file`.
+5. `isRecentlyChanged(file)` → `changed in the last N hours`.
+6. `memoryAdvice?.(item)` returns a skip reason → that reason.
+Queue order: items with an `in_progress` ledger entry first (resume), then fewer issues first, then
+by file path. Logs `triage_done` with queued/skipped counts.
+
+### 6.3 Fixer (`agents/fixer.ts`)
+- `buildFixPrompt({ item, rule, attempt, feedback? })` returns the Tirion task text:
+  - Role line: you are fixing SonarQube issues in this repository.
+  - The rule key, name and plain-text description.
+  - The file and each issue: `line N: message`.
+  - Hard constraints: change ONLY `<file>`; make the smallest change that resolves exactly these
+    issues; keep behaviour identical; do not reformat unrelated lines; do not add dependencies; do
+    not run git commands (no commit/push/branch); you may run the test command `<testCommand>` to
+    check your change.
+  - On attempt > 1: "Your previous attempt failed:" followed by `feedback` (test failure tail or
+    the new SonarQube issues with line + message), and an instruction to fix the original issues
+    without causing that failure.
+  - End with: "When done, reply with one short sentence describing the change."
+- `fix({ item, worktree, attempt, feedback, deps })`: calls `runTirion`, then `diffStats` against
+  the attempt's start commit. Diff guard (pure, exported `checkDiff(diff, item, policy)`):
+  fail when no file changed (`no change made`), when a file other than `item.file` changed
+  (`changed files outside scope: …`), or when added+removed > `maxChangedLines`
+  (`diff too large`). On guard failure, `resetHard` the worktree to the start commit.
+  Returns `{ ok, reason?, diff, tirion }`.
+
+### 6.4 Gatekeeper (`agents/gatekeeper.ts`)
+- `runTests(worktree, target)` → `{ passed, summary, tail }` (`tail` = last 60 lines of output).
+- `publish({ item, worktree, attempt })`: commit (message
+  `fix(sonar): <rule name> in <file>` + blank line + `Night Crew attempt <n>. Fixes: <issue keys>`),
+  push, then find-or-create the PR (draft) with title `🌙 Night Crew: <rule name> in <file>` and a
+  short body. Idempotent: if the commit already exists on the remote branch and the PR exists,
+  reuse them.
+- `awaitGate({ pr, sha })`: poll every 20 s (max `gateTimeoutMin` = 20 min) until a check run whose
+  name matches `/sonar/i` on `sha` is `completed`; then read `getQualityGate({ pullRequest })` and
+  `searchIssues({ pullRequest })` (these are the NEW issues the PR introduced). Verdict:
+  `passed` = gate status `OK` and zero new issues. Returns `{ passed, status, newIssues,
+  conditions, waitedMs }`. On timeout returns `{ passed: false, status: "TIMEOUT" }`.
+- `feedbackFrom(result)`: builds the retry feedback text from test tail or new issues.
+
+## 7. The workflow (`workflow/issueFlow.ts`)
+
+One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputStep`, `toolStep`,
+`outputStep` and run by `AgentWorkflowRunner` with the checkpoint saver (cookbook 39). Steps
+(tool names are registered in a `ToolRegistry`):
+
+| # | step id | tool | does |
+|---|---------|------|------|
+| 1 | `select` | `nc_select` | mark ledger `in_progress`, start attempt n, log |
+| 2 | `prepare` | `nc_prepare` | worktree + branch (idempotent), record start sha |
+| 3 | `fix` | `nc_fix` | Fixer: Tirion + diff guard (skip Tirion if this attempt's commit already exists) |
+| 4 | `test` | `nc_test` | Gatekeeper.runTests |
+| 5 | `gate` | `nc_gate` | Gatekeeper.publish + awaitGate |
+| 6 | `handover` | `nc_handover` | on pass: mark PR ready, upsert receipt comment, label `night-crew`, ledger `ready`; on fail: record reason |
+
+- Each tool returns `{ ok: true, ... }` for success. A business failure (Tirion made no change,
+  tests failed, gate failed) is NOT a thrown error: the tool returns `{ ok: true, failed: true,
+  reason, feedback }` and the later steps see `nodes.<step>.content.failed` and pass straight
+  through without doing work (`{ ok: true, skipped: true }`), so the workflow always reaches
+  `handover`, which records the attempt outcome. Use `failOnError: false` nowhere; real errors
+  (network down) throw and fail the run, leaving a `failed` checkpoint to resume from.
+- `runItem(item, deps)`: loops attempts 1..`maxAttempts`. Before each attempt: if a saved
+  checkpoint exists for the item, call `runner.resume(workflow, { input }, { checkpoint })` and log
+  `resume` with the step it resumes at (e.g. `resumed at step 4/6 (test)`), else `runner.run`.
+  After a failed attempt with feedback, start the next attempt with that feedback. After the last
+  failed attempt: close the draft PR (if any) with a comment explaining why, ledger `gave_up`.
+  Always clear the checkpoint when an item is finished (`ready` or `gave_up`).
+- Budget check before each attempt: if `counters.tirionCalls >= tirionCallsPerNight` stop with
+  `budget_reached`.
+- Step numbering in logs: `step=N/6`.
+
+## 8. The loop (`loop/nightly.ts`) and CLI (`cli.ts`)
+
+- `runCycle(deps, { limit? })`: ensureClone → install deps once per cycle → scout → triage → for
+  each queued item (up to `limit`, and while budgets allow) `runItem`. Returns a summary.
+- `runNight(deps, { hours })`: log `shift_start`; start heartbeat; repeat `runCycle`, then sleep
+  until the next cycle (`cycleMinutes`) — stop when `hours` elapsed, when a `STOP` file exists in
+  the project root (log `stop_requested`, finish the current step), or on SIGINT/SIGTERM (finish
+  current step gracefully on the first signal, exit on the second). Log `shift_end` with totals.
+- On process start, if the ledger has an `in_progress` entry, log `restart_detected` with the item
+  and its last checkpointed step.
+- CLI:
+  - `node src/cli.ts once [--limit N] [--item <id>]` — one cycle (used for M2 tests).
+  - `node src/cli.ts run [--hours H]` — the night shift.
+  - `node src/cli.ts scout` — print open issues grouped by rule with counts (no changes).
+  - `node src/cli.ts status` — print ledger summary.
+- `package.json` scripts: `start` (`node src/cli.ts run`), `once`, `scout`, `status`,
+  `test` (`vitest run`), `coverage` (`vitest run --coverage`), `typecheck` (`tsc --noEmit`).

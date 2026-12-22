@@ -1,0 +1,80 @@
+export interface SonarIssue {
+  key: string;
+  rule: string;
+  severity: string;
+  type: string;
+  /** Path inside the repo. */
+  file: string;
+  line?: number;
+  message: string;
+  effort?: string;
+}
+
+/** One rule in one file. */
+export interface WorkItem {
+  id: string;
+  rule: string;
+  file: string;
+  issues: SonarIssue[];
+  branch: string;
+}
+
+export type ItemStatus = "queued" | "in_progress" | "ready" | "gave_up" | "skipped";
+
+export interface DiffStats {
+  files: string[];
+  added: number;
+  removed: number;
+}
+
+export interface Attempt {
+  n: number;
+  startedAt: string;
+  endedAt?: string;
+  outcome?: string;
+  reason?: string;
+  commit?: string;
+  tirionCostUsd?: number;
+  diff?: DiffStats;
+}
+
+export interface LedgerEntry {
+  id: string;
+  rule: string;
+  file: string;
+  issueKeys: string[];
+  status: ItemStatus;
+  branch: string;
+  pr?: number;
+  prUrl?: string;
+  attempts: Attempt[];
+  reason?: string;
+  updatedAt: string;
+}
+
+/** Result of one workflow step tool. A business failure is `failed`, not a thrown error. */
+export interface StepResult {
+  ok: true;
+  skipped?: boolean;
+  failed?: boolean;
+  reason?: string;
+  feedback?: string;
+}
+
+const MAX_FILE_SLUG = 60;
+
+function fileSlug(file: string): string {
+  return file
+    .replace(/[^A-Za-z0-9]/g, "-")
+    .toLowerCase()
+    .replace(/-+/g, "-")
+    .slice(0, MAX_FILE_SLUG);
+}
+
+export function itemId(rule: string, file: string): string {
+  return `${rule.replaceAll(":", "-")}--${fileSlug(file)}`;
+}
+
+export function branchFor(id: string): string {
+  return `nightshift/${id}`;
+}

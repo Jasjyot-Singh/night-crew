@@ -1,0 +1,24 @@
+{
+  "target": {
+    "repo": "OWNER/night-crew-target",
+    "baseBranch": "main",
+    "localPath": "workspace/target",
+    "worktreesPath": "workspace/worktrees",
+    "installCommand": "npm install --ignore-scripts --no-audit --no-fund",
+    "testCommand": "npm test",
+    "testTimeoutSec": 300
+  },
+  "sonar": { "baseUrl": "https://sonarcloud.io", "organization": "ORG", "projectKey": "KEY" },
+  "policy": {
+    "allowedRules": ["javascript:S3504"],
+    "excludedPaths": ["node_modules/", "test/", "benchmarks/", ".github/"],
+    "testedPaths": ["lib/", "examples/", "index.js"],
+    "maxIssuesPerItem": 10,
+    "maxFilesChanged": 1,
+    "maxChangedLines": 80,
+    "recentChangeHours": 24
+  },
+  "budgets": { "tirionCallsPerNight": 60, "prsPerNight": 15, "maxAttempts": 3 },
+  "loop": { "cycleMinutes": 20, "heartbeatMinutes": 5, "hours": 8 },
+  "tirion": { "command": "tirion", "timeoutSec": 900, "extraArgs": [] }
+}

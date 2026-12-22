@@ -1,0 +1,7 @@
+.env
+node_modules/
+workspace/
+/state/
+coverage/
+dist/
+*.log.tmp
