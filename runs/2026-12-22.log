@@ -972,3 +972,108 @@
 [2026-12-23 02:16:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:01:35.168Z
 [2026-12-23 02:21:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:01:35.168Z
 [2026-12-23 02:26:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:01:35.168Z
+[2026-12-23 02:31:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:21:35.184Z
+[2026-12-23 02:31:39] scout      scout_done   total=89 githubactions:S7637=1 githubactions:S8543=1 text:S8564=1 javascript:S3776=1 javascript:S9383=1 javascript:S6836=1 javascript:S2814=2 javascript:S2392=1 javascript:S7773=7 javascript:S6666=5 javascript:S7765=3 javascript:S3504=14 javascript:S6582=7 javascript:S7781=2 javascript:S7780=5 javascript:S3358=1 javascript:S7758=1 javascript:S4138=4 javascript:S1121=1 javascript:S7786=2 css:S4649=1 Web:InputWithoutLabelCheck=1 javascript:S8786=2 javascript:S7740=4 javascript:S6557=1 javascript:S7751=1 javascript:S6535=1 javascript:S6437=2 javascript:S7760=1 javascript:S7778=11 javascript:S7726=1 javascript:S4619=1 javascript:S2870=1
+[2026-12-23 02:31:39] triage     triage_done  queued=0 skipped=28 next=[]
+[2026-12-23 02:31:39] triage     skipped      item=githubactions-S7637---github-workflows-sonarqube-yml  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=githubactions-S8543---github-workflows-test-yml  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=text-S8564--package-json  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S3776--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S9383--examples-search-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S6836--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S2814--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S2392--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S3358--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S7758--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S1121--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S7786--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=css-S4649--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=Web-InputWithoutLabelCheck--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S8786--examples-markdown-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S7740--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S7740--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S7786--lib-application-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S7751--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S6437--examples-session-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S6437--examples-session-redis-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S2814--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S7740--examples-view-constructor-github-view-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S8786--examples-view-constructor-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S7760--examples-route-map-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S7726--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S4619--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] triage     skipped      item=javascript-S2870--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:31:39] loop       cycle_done   queued=0 skipped=28 ready=0 gaveUp=0 errors=0
+[2026-12-23 02:36:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:21:35.184Z
+[2026-12-23 02:41:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:21:35.184Z
+[2026-12-23 02:46:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:21:35.184Z
+[2026-12-23 02:51:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:41:35.187Z
+[2026-12-23 02:52:05] scout      scout_done   total=89 githubactions:S7637=1 githubactions:S8543=1 text:S8564=1 javascript:S3776=1 javascript:S9383=1 javascript:S6836=1 javascript:S2814=2 javascript:S2392=1 javascript:S7773=7 javascript:S6666=5 javascript:S7765=3 javascript:S3504=14 javascript:S6582=7 javascript:S7781=2 javascript:S7780=5 javascript:S3358=1 javascript:S7758=1 javascript:S4138=4 javascript:S1121=1 javascript:S7786=2 css:S4649=1 Web:InputWithoutLabelCheck=1 javascript:S8786=2 javascript:S7740=4 javascript:S6557=1 javascript:S7751=1 javascript:S6535=1 javascript:S6437=2 javascript:S7760=1 javascript:S7778=11 javascript:S7726=1 javascript:S4619=1 javascript:S2870=1
+[2026-12-23 02:52:05] triage     triage_done  queued=0 skipped=28 next=[]
+[2026-12-23 02:52:05] triage     skipped      item=githubactions-S7637---github-workflows-sonarqube-yml  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=githubactions-S8543---github-workflows-test-yml  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=text-S8564--package-json  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S3776--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S9383--examples-search-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S6836--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S2814--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S2392--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S3358--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S7758--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S1121--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S7786--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=css-S4649--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=Web-InputWithoutLabelCheck--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S8786--examples-markdown-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S7740--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S7740--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S7786--lib-application-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S7751--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S6437--examples-session-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S6437--examples-session-redis-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S2814--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S7740--examples-view-constructor-github-view-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S8786--examples-view-constructor-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S7760--examples-route-map-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S7726--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S4619--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] triage     skipped      item=javascript-S2870--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-23 02:52:05] loop       cycle_done   queued=0 skipped=28 ready=0 gaveUp=0 errors=0
+[2026-12-23 02:56:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:41:35.187Z
+[2026-12-23 03:01:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:41:35.187Z
+[2026-12-23 03:06:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T21:41:35.187Z
+[2026-12-23 03:11:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T22:01:35.189Z
+[2026-12-23 03:11:38] scout      scout_done   total=89 githubactions:S7637=1 githubactions:S8543=1 text:S8564=1 javascript:S3776=1 javascript:S9383=1 javascript:S6836=1 javascript:S2814=2 javascript:S2392=1 javascript:S7773=7 javascript:S6666=5 javascript:S7765=3 javascript:S3504=14 javascript:S6582=7 javascript:S7781=2 javascript:S7780=5 javascript:S3358=1 javascript:S7758=1 javascript:S4138=4 javascript:S1121=1 javascript:S7786=2 css:S4649=1 Web:InputWithoutLabelCheck=1 javascript:S8786=2 javascript:S7740=4 javascript:S6557=1 javascript:S7751=1 javascript:S6535=1 javascript:S6437=2 javascript:S7760=1 javascript:S7778=11 javascript:S7726=1 javascript:S4619=1 javascript:S2870=1
+[2026-12-23 03:11:38] triage     triage_done  queued=0 skipped=28 next=[]
+[2026-12-23 03:11:38] triage     skipped      item=githubactions-S7637---github-workflows-sonarqube-yml  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=githubactions-S8543---github-workflows-test-yml  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=text-S8564--package-json  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S3776--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S9383--examples-search-index-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S6836--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S2814--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S2392--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S3358--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S7758--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S1121--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S7786--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=css-S4649--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=Web-InputWithoutLabelCheck--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S8786--examples-markdown-index-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S7740--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S7740--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S7786--lib-application-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S7751--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S6437--examples-session-index-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S6437--examples-session-redis-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S2814--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S7740--examples-view-constructor-github-view-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S8786--examples-view-constructor-index-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S7760--examples-route-map-index-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S7726--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S4619--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] triage     skipped      item=javascript-S2870--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-23 03:11:38] loop       cycle_done   queued=0 skipped=28 ready=0 gaveUp=0 errors=0
+[2026-12-23 03:16:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T22:01:35.189Z
+[2026-12-23 03:21:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T22:01:35.189Z
+[2026-12-23 03:26:36] loop       heartbeat    tirionCalls=4 prsOpened=4 ready=31 queued=0 nextCycleAt=2026-12-22T22:01:35.189Z
