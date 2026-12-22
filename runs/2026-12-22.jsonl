@@ -1182,3 +1182,74 @@
 {"ts":"2026-12-22T22:46:36.780Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:01:35.217Z"}}
 {"ts":"2026-12-22T22:51:36.781Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:01:35.217Z"}}
 {"ts":"2026-12-22T22:56:36.781Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:01:35.217Z"}}
+{"ts":"2026-12-22T23:01:36.782Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:21:35.224Z"}}
+{"ts":"2026-12-22T23:01:38.271Z","level":"info","agent":"scout","event":"scout_done","data":{"total":89,"githubactions:S7637":1,"githubactions:S8543":1,"text:S8564":1,"javascript:S3776":1,"javascript:S9383":1,"javascript:S6836":1,"javascript:S2814":2,"javascript:S2392":1,"javascript:S7773":7,"javascript:S6666":5,"javascript:S7765":3,"javascript:S3504":14,"javascript:S6582":7,"javascript:S7781":2,"javascript:S7780":5,"javascript:S3358":1,"javascript:S7758":1,"javascript:S4138":4,"javascript:S1121":1,"javascript:S7786":2,"css:S4649":1,"Web:InputWithoutLabelCheck":1,"javascript:S8786":2,"javascript:S7740":4,"javascript:S6557":1,"javascript:S7751":1,"javascript:S6535":1,"javascript:S6437":2,"javascript:S7760":1,"javascript:S7778":11,"javascript:S7726":1,"javascript:S4619":1,"javascript:S2870":1}}
+{"ts":"2026-12-22T23:01:38.272Z","level":"info","agent":"triage","event":"triage_done","data":{"queued":0,"skipped":28,"next":[]}}
+{"ts":"2026-12-22T23:01:38.272Z","level":"info","agent":"triage","event":"skipped","item":"githubactions-S7637---github-workflows-sonarqube-yml","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.273Z","level":"info","agent":"triage","event":"skipped","item":"githubactions-S8543---github-workflows-test-yml","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.274Z","level":"info","agent":"triage","event":"skipped","item":"text-S8564--package-json","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.274Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S3776--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.275Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S9383--examples-search-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.275Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S6836--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.275Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S2814--lib-utils-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.276Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S2392--lib-utils-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.276Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S3358--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.277Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7758--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.277Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S1121--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.277Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7786--lib-view-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.277Z","level":"info","agent":"triage","event":"skipped","item":"css-S4649--examples-search-public-index-html","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.278Z","level":"info","agent":"triage","event":"skipped","item":"Web-InputWithoutLabelCheck--examples-search-public-index-html","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.278Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S8786--examples-markdown-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.278Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7740--lib-view-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.279Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7740--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.279Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7786--lib-application-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.279Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7751--lib-view-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.280Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S6437--examples-session-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.280Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S6437--examples-session-redis-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.280Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S2814--examples-mvc-lib-boot-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.281Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7740--examples-view-constructor-github-view-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.281Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S8786--examples-view-constructor-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.281Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7760--examples-route-map-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.282Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7726--examples-mvc-lib-boot-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.282Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S4619--examples-resource-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.282Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S2870--examples-resource-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:01:38.283Z","level":"info","agent":"loop","event":"cycle_done","data":{"queued":0,"skipped":28,"ready":0,"gaveUp":0,"errors":0}}
+{"ts":"2026-12-22T23:06:36.784Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:21:35.224Z"}}
+{"ts":"2026-12-22T23:11:36.788Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:21:35.224Z"}}
+{"ts":"2026-12-22T23:16:36.792Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:21:35.224Z"}}
+{"ts":"2026-12-22T23:21:36.795Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:41:35.225Z"}}
+{"ts":"2026-12-22T23:21:38.128Z","level":"info","agent":"scout","event":"scout_done","data":{"total":89,"githubactions:S7637":1,"githubactions:S8543":1,"text:S8564":1,"javascript:S3776":1,"javascript:S9383":1,"javascript:S6836":1,"javascript:S2814":2,"javascript:S2392":1,"javascript:S7773":7,"javascript:S6666":5,"javascript:S7765":3,"javascript:S3504":14,"javascript:S6582":7,"javascript:S7781":2,"javascript:S7780":5,"javascript:S3358":1,"javascript:S7758":1,"javascript:S4138":4,"javascript:S1121":1,"javascript:S7786":2,"css:S4649":1,"Web:InputWithoutLabelCheck":1,"javascript:S8786":2,"javascript:S7740":4,"javascript:S6557":1,"javascript:S7751":1,"javascript:S6535":1,"javascript:S6437":2,"javascript:S7760":1,"javascript:S7778":11,"javascript:S7726":1,"javascript:S4619":1,"javascript:S2870":1}}
+{"ts":"2026-12-22T23:21:38.129Z","level":"info","agent":"triage","event":"triage_done","data":{"queued":0,"skipped":28,"next":[]}}
+{"ts":"2026-12-22T23:21:38.129Z","level":"info","agent":"triage","event":"skipped","item":"githubactions-S7637---github-workflows-sonarqube-yml","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.130Z","level":"info","agent":"triage","event":"skipped","item":"githubactions-S8543---github-workflows-test-yml","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.130Z","level":"info","agent":"triage","event":"skipped","item":"text-S8564--package-json","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.130Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S3776--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.131Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S9383--examples-search-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.131Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S6836--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.132Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S2814--lib-utils-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.132Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S2392--lib-utils-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.132Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S3358--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.133Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7758--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.133Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S1121--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.134Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7786--lib-view-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.134Z","level":"info","agent":"triage","event":"skipped","item":"css-S4649--examples-search-public-index-html","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.134Z","level":"info","agent":"triage","event":"skipped","item":"Web-InputWithoutLabelCheck--examples-search-public-index-html","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.135Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S8786--examples-markdown-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.136Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7740--lib-view-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.136Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7740--lib-response-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.137Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7786--lib-application-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.137Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7751--lib-view-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.138Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S6437--examples-session-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.139Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S6437--examples-session-redis-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.139Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S2814--examples-mvc-lib-boot-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.140Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7740--examples-view-constructor-github-view-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.140Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S8786--examples-view-constructor-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.141Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7760--examples-route-map-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.141Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S7726--examples-mvc-lib-boot-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.141Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S4619--examples-resource-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.142Z","level":"info","agent":"triage","event":"skipped","item":"javascript-S2870--examples-resource-index-js","data":{"reason":"rule not on the safe allowlist"}}
+{"ts":"2026-12-22T23:21:38.142Z","level":"info","agent":"loop","event":"cycle_done","data":{"queued":0,"skipped":28,"ready":0,"gaveUp":0,"errors":0}}
+{"ts":"2026-12-22T23:26:36.809Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:41:35.225Z"}}
+{"ts":"2026-12-22T23:31:36.820Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:41:35.225Z"}}
+{"ts":"2026-12-22T23:36:36.825Z","level":"info","agent":"loop","event":"heartbeat","data":{"tirionCalls":4,"prsOpened":4,"ready":31,"queued":0,"nextCycleAt":"2026-12-22T23:41:35.225Z"}}
+{"ts":"2026-12-22T23:40:00.219Z","level":"info","agent":"loop","event":"shift_end","data":{"tirionCalls":4,"prsOpened":4,"ready":31}}
