@@ -1,0 +1,317 @@
+[2026-12-22 21:10:00] telegram   telegram_disabled
+[2026-12-22 21:10:00] memory     memory_backend backend=fallback
+[2026-12-22 21:10:00] memory     memory_backfilled count=0
+[2026-12-22 21:10:00] loop       shift_start  hours=8
+[2026-12-22 21:10:43] scout      scout_done   total=89 githubactions:S7637=1 githubactions:S8543=1 text:S8564=1 javascript:S3776=1 javascript:S9383=1 javascript:S6836=1 javascript:S2814=2 javascript:S2392=1 javascript:S7773=7 javascript:S6666=5 javascript:S7765=3 javascript:S3504=14 javascript:S6582=7 javascript:S7781=2 javascript:S7780=5 javascript:S3358=1 javascript:S7758=1 javascript:S4138=4 javascript:S1121=1 javascript:S7786=2 css:S4649=1 Web:InputWithoutLabelCheck=1 javascript:S8786=2 javascript:S7740=4 javascript:S6557=1 javascript:S7751=1 javascript:S6535=1 javascript:S6437=2 javascript:S7760=1 javascript:S7778=11 javascript:S7726=1 javascript:S4619=1 javascript:S2870=1
+[2026-12-22 21:10:44] triage     triage_done  queued=22 skipped=28 next=[{"id":"javascript-S7773--lib-response-js","rule":"javascript:S7773","file":"lib/response.js"},{"id":"javascript-S7765--lib-response-js","rule":"javascript:S7765","file":"lib/response.js"},{"id":"javascript-S6535--lib-response-js","rule":"javascript:S6535","file":"lib/response.js"},{"id":"javascript-S7773--lib-utils-js","rule":"javascript:S7773","file":"lib/utils.js"},{"id":"javascript-S7778--examples-content-negotiation-db-js","rule":"javascript:S7778","file":"examples/content-negotiation/db.js"},{"id":"javascript-S3504--examples-hello-world-index-js","rule":"javascript:S3504","file":"examples/hello-world/index.js"},{"id":"javascript-S3504--examples-multi-router-controllers-api-v1-js","rule":"javascript:S3504","file":"examples/multi-router/controllers/api_v1.js"},{"id":"javascript-S3504--examples-multi-router-controllers-api-v2-js","rule":"javascript:S3504","file":"examples/multi-router/controllers/api_v2.js"},{"id":"javascript-S3504--examples-multi-router-index-js","rule":"javascript:S3504","file":"examples/multi-router/index.js"},{"id":"javascript-S3504--examples-mvc-db-js","rule":"javascript:S3504","file":"examples/mvc/db.js"}]
+[2026-12-22 21:10:44] triage     skipped      item=githubactions-S7637---github-workflows-sonarqube-yml  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=githubactions-S8543---github-workflows-test-yml  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=text-S8564--package-json  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S3776--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S9383--examples-search-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S6836--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S2814--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S2392--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S3358--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S7758--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S1121--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S7786--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=css-S4649--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=Web-InputWithoutLabelCheck--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S8786--examples-markdown-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S7740--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S7740--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S7786--lib-application-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S7751--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S6437--examples-session-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S6437--examples-session-redis-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S2814--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S7740--examples-view-constructor-github-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S8786--examples-view-constructor-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S7760--examples-route-map-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S7726--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S4619--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] triage     skipped      item=javascript-S2870--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:10:44] workflow   checkpoint   item=javascript-S7773--lib-response-js  lastStep=input phase=after_superstep
+[2026-12-22 21:10:44] workflow   step         item=javascript-S7773--lib-response-js step=1/6  name=select
+[2026-12-22 21:10:44] workflow   checkpoint   item=javascript-S7773--lib-response-js  lastStep=select phase=after_superstep
+[2026-12-22 21:10:44] workflow   step         item=javascript-S7773--lib-response-js step=2/6  name=prepare
+[2026-12-22 21:11:00] workflow   checkpoint   item=javascript-S7773--lib-response-js  lastStep=prepare phase=after_superstep
+[2026-12-22 21:11:00] workflow   step         item=javascript-S7773--lib-response-js step=3/6  name=fix
+[2026-12-22 21:11:36] fixer      tirion_done  item=javascript-S7773--lib-response-js step=3/6 attempt=1  ok=true modelSteps=3 durationMs=33373  Tirion usage: est. $0.07 (subscription, not billed)
+[2026-12-22 21:11:36] workflow   checkpoint   item=javascript-S7773--lib-response-js  lastStep=fix phase=after_superstep
+[2026-12-22 21:11:36] workflow   step         item=javascript-S7773--lib-response-js step=4/6  name=test
+[2026-12-22 21:11:43] workflow   checkpoint   item=javascript-S7773--lib-response-js  lastStep=test phase=after_superstep
+[2026-12-22 21:11:43] workflow   step         item=javascript-S7773--lib-response-js step=5/6  name=gate
+[2026-12-22 21:12:52] workflow   checkpoint   item=javascript-S7773--lib-response-js  lastStep=gate phase=after_superstep
+[2026-12-22 21:12:52] workflow   step         item=javascript-S7773--lib-response-js step=6/6  name=handover
+[2026-12-22 21:12:58] workflow   item_ready   item=javascript-S7773--lib-response-js step=6/6  pr=11 url=https://github.com/Jasjyot-Singh/night-crew-target/pull/11
+[2026-12-22 21:12:58] workflow   checkpoint   item=javascript-S7773--lib-response-js  lastStep=handover phase=after_superstep
+[2026-12-22 21:12:58] workflow   checkpoint   item=javascript-S7773--lib-response-js  lastStep=final phase=after_superstep
+[2026-12-22 21:12:58] workflow   checkpoint   item=javascript-S7773--lib-response-js  lastStep=final phase=finished
+[2026-12-22 21:12:58] workflow   checkpoint   item=javascript-S7765--lib-response-js  lastStep=input phase=after_superstep
+[2026-12-22 21:12:58] workflow   step         item=javascript-S7765--lib-response-js step=1/6  name=select
+[2026-12-22 21:12:58] workflow   checkpoint   item=javascript-S7765--lib-response-js  lastStep=select phase=after_superstep
+[2026-12-22 21:12:58] workflow   step         item=javascript-S7765--lib-response-js step=2/6  name=prepare
+[2026-12-22 21:13:15] workflow   checkpoint   item=javascript-S7765--lib-response-js  lastStep=prepare phase=after_superstep
+[2026-12-22 21:13:15] workflow   step         item=javascript-S7765--lib-response-js step=3/6  name=fix
+[2026-12-22 21:13:44] fixer      tirion_done  item=javascript-S7765--lib-response-js step=3/6 attempt=1  ok=true modelSteps=3 durationMs=29063  Tirion usage: est. $0.05 (subscription, not billed)
+[2026-12-22 21:13:44] workflow   checkpoint   item=javascript-S7765--lib-response-js  lastStep=fix phase=after_superstep
+[2026-12-22 21:13:44] workflow   step         item=javascript-S7765--lib-response-js step=4/6  name=test
+[2026-12-22 21:13:52] workflow   checkpoint   item=javascript-S7765--lib-response-js  lastStep=test phase=after_superstep
+[2026-12-22 21:13:52] workflow   step         item=javascript-S7765--lib-response-js step=5/6  name=gate
+[2026-12-22 21:15:00] loop       heartbeat    tirionCalls=11 prsOpened=8 ready=10 in_progress=1 queued=undefined nextCycleAt=2026-12-22T16:00:00.214Z
+[2026-12-22 21:15:23] workflow   checkpoint   item=javascript-S7765--lib-response-js  lastStep=gate phase=after_superstep
+[2026-12-22 21:15:23] workflow   step         item=javascript-S7765--lib-response-js step=6/6  name=handover
+[2026-12-22 21:15:28] workflow   item_ready   item=javascript-S7765--lib-response-js step=6/6  pr=12 url=https://github.com/Jasjyot-Singh/night-crew-target/pull/12
+[2026-12-22 21:15:29] workflow   checkpoint   item=javascript-S7765--lib-response-js  lastStep=handover phase=after_superstep
+[2026-12-22 21:15:29] workflow   checkpoint   item=javascript-S7765--lib-response-js  lastStep=final phase=after_superstep
+[2026-12-22 21:15:29] workflow   checkpoint   item=javascript-S7765--lib-response-js  lastStep=final phase=finished
+[2026-12-22 21:15:29] loop       cycle_done   queued=22 skipped=28 ready=2 gaveUp=0 errors=0
+[2026-12-22 21:20:00] loop       heartbeat    tirionCalls=11 prsOpened=8 ready=11 queued=20 nextCycleAt=2026-12-22T16:00:00.214Z
+[2026-12-22 21:25:00] loop       heartbeat    tirionCalls=11 prsOpened=8 ready=11 queued=20 nextCycleAt=2026-12-22T16:00:00.214Z
+[2026-12-22 21:30:00] loop       heartbeat    tirionCalls=11 prsOpened=8 ready=11 queued=20 nextCycleAt=2026-12-22T16:20:00.220Z
+[2026-12-22 21:30:03] scout      scout_done   total=89 githubactions:S7637=1 githubactions:S8543=1 text:S8564=1 javascript:S3776=1 javascript:S9383=1 javascript:S6836=1 javascript:S2814=2 javascript:S2392=1 javascript:S7773=7 javascript:S6666=5 javascript:S7765=3 javascript:S3504=14 javascript:S6582=7 javascript:S7781=2 javascript:S7780=5 javascript:S3358=1 javascript:S7758=1 javascript:S4138=4 javascript:S1121=1 javascript:S7786=2 css:S4649=1 Web:InputWithoutLabelCheck=1 javascript:S8786=2 javascript:S7740=4 javascript:S6557=1 javascript:S7751=1 javascript:S6535=1 javascript:S6437=2 javascript:S7760=1 javascript:S7778=11 javascript:S7726=1 javascript:S4619=1 javascript:S2870=1
+[2026-12-22 21:30:06] triage     triage_done  queued=20 skipped=28 next=[{"id":"javascript-S6535--lib-response-js","rule":"javascript:S6535","file":"lib/response.js"},{"id":"javascript-S7773--lib-utils-js","rule":"javascript:S7773","file":"lib/utils.js"},{"id":"javascript-S7778--examples-content-negotiation-db-js","rule":"javascript:S7778","file":"examples/content-negotiation/db.js"},{"id":"javascript-S3504--examples-hello-world-index-js","rule":"javascript:S3504","file":"examples/hello-world/index.js"},{"id":"javascript-S3504--examples-multi-router-controllers-api-v1-js","rule":"javascript:S3504","file":"examples/multi-router/controllers/api_v1.js"},{"id":"javascript-S3504--examples-multi-router-controllers-api-v2-js","rule":"javascript:S3504","file":"examples/multi-router/controllers/api_v2.js"},{"id":"javascript-S3504--examples-multi-router-index-js","rule":"javascript:S3504","file":"examples/multi-router/index.js"},{"id":"javascript-S3504--examples-mvc-db-js","rule":"javascript:S3504","file":"examples/mvc/db.js"},{"id":"javascript-S7773--examples-params-index-js","rule":"javascript:S7773","file":"examples/params/index.js"},{"id":"javascript-S4138--lib-application-js","rule":"javascript:S4138","file":"lib/application.js"}]
+[2026-12-22 21:30:06] triage     skipped      item=githubactions-S7637---github-workflows-sonarqube-yml  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=githubactions-S8543---github-workflows-test-yml  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=text-S8564--package-json  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S3776--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S9383--examples-search-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S6836--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S2814--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S2392--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S3358--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S7758--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S1121--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S7786--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=css-S4649--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=Web-InputWithoutLabelCheck--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S8786--examples-markdown-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S7740--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S7740--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S7786--lib-application-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S7751--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S6437--examples-session-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S6437--examples-session-redis-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S2814--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S7740--examples-view-constructor-github-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S8786--examples-view-constructor-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S7760--examples-route-map-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S7726--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S4619--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] triage     skipped      item=javascript-S2870--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:30:06] workflow   checkpoint   item=javascript-S6535--lib-response-js  lastStep=input phase=after_superstep
+[2026-12-22 21:30:06] workflow   step         item=javascript-S6535--lib-response-js step=1/6  name=select
+[2026-12-22 21:30:06] workflow   checkpoint   item=javascript-S6535--lib-response-js  lastStep=select phase=after_superstep
+[2026-12-22 21:30:06] workflow   step         item=javascript-S6535--lib-response-js step=2/6  name=prepare
+[2026-12-22 21:30:52] workflow   checkpoint   item=javascript-S6535--lib-response-js  lastStep=prepare phase=after_superstep
+[2026-12-22 21:30:52] workflow   step         item=javascript-S6535--lib-response-js step=3/6  name=fix
+[2026-12-22 21:31:35] telegram   telegram_disabled
+[2026-12-22 21:31:35] memory     memory_backend backend=fallback
+[2026-12-22 21:31:35] memory     memory_backfilled count=0
+[2026-12-22 21:31:35] loop       shift_resumed endsAt=2026-12-22T23:40:00.212Z
+[2026-12-22 21:31:35] loop       restart_detected item=javascript-S6535--lib-response-js  lastStep=prepare
+[2026-12-22 21:31:38] scout      scout_done   total=89 githubactions:S7637=1 githubactions:S8543=1 text:S8564=1 javascript:S3776=1 javascript:S9383=1 javascript:S6836=1 javascript:S2814=2 javascript:S2392=1 javascript:S7773=7 javascript:S6666=5 javascript:S7765=3 javascript:S3504=14 javascript:S6582=7 javascript:S7781=2 javascript:S7780=5 javascript:S3358=1 javascript:S7758=1 javascript:S4138=4 javascript:S1121=1 javascript:S7786=2 css:S4649=1 Web:InputWithoutLabelCheck=1 javascript:S8786=2 javascript:S7740=4 javascript:S6557=1 javascript:S7751=1 javascript:S6535=1 javascript:S6437=2 javascript:S7760=1 javascript:S7778=11 javascript:S7726=1 javascript:S4619=1 javascript:S2870=1
+[2026-12-22 21:31:39] triage     triage_done  queued=20 skipped=28 next=[{"id":"javascript-S6535--lib-response-js","rule":"javascript:S6535","file":"lib/response.js"},{"id":"javascript-S7773--lib-utils-js","rule":"javascript:S7773","file":"lib/utils.js"},{"id":"javascript-S7778--examples-content-negotiation-db-js","rule":"javascript:S7778","file":"examples/content-negotiation/db.js"},{"id":"javascript-S3504--examples-hello-world-index-js","rule":"javascript:S3504","file":"examples/hello-world/index.js"},{"id":"javascript-S3504--examples-multi-router-controllers-api-v1-js","rule":"javascript:S3504","file":"examples/multi-router/controllers/api_v1.js"},{"id":"javascript-S3504--examples-multi-router-controllers-api-v2-js","rule":"javascript:S3504","file":"examples/multi-router/controllers/api_v2.js"},{"id":"javascript-S3504--examples-multi-router-index-js","rule":"javascript:S3504","file":"examples/multi-router/index.js"},{"id":"javascript-S3504--examples-mvc-db-js","rule":"javascript:S3504","file":"examples/mvc/db.js"},{"id":"javascript-S7773--examples-params-index-js","rule":"javascript:S7773","file":"examples/params/index.js"},{"id":"javascript-S4138--lib-application-js","rule":"javascript:S4138","file":"lib/application.js"}]
+[2026-12-22 21:31:39] triage     skipped      item=githubactions-S7637---github-workflows-sonarqube-yml  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=githubactions-S8543---github-workflows-test-yml  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=text-S8564--package-json  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S3776--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S9383--examples-search-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S6836--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S2814--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S2392--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S3358--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S7758--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S1121--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S7786--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=css-S4649--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=Web-InputWithoutLabelCheck--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S8786--examples-markdown-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S7740--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S7740--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S7786--lib-application-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S7751--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S6437--examples-session-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S6437--examples-session-redis-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S2814--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S7740--examples-view-constructor-github-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S8786--examples-view-constructor-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S7760--examples-route-map-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S7726--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S4619--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] triage     skipped      item=javascript-S2870--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:31:39] workflow   resume       item=javascript-S6535--lib-response-js step=3/6  message=resumed at step 3/6 (fix)
+[2026-12-22 21:31:39] workflow   step         item=javascript-S6535--lib-response-js step=3/6  name=fix
+[2026-12-22 21:32:09] fixer      tirion_done  item=javascript-S6535--lib-response-js step=3/6 attempt=1  ok=true modelSteps=3 durationMs=29280  Tirion usage: est. $0.01 (subscription, not billed)
+[2026-12-22 21:32:09] workflow   checkpoint   item=javascript-S6535--lib-response-js  lastStep=fix phase=after_superstep
+[2026-12-22 21:32:09] workflow   step         item=javascript-S6535--lib-response-js step=4/6  name=test
+[2026-12-22 21:32:16] workflow   checkpoint   item=javascript-S6535--lib-response-js  lastStep=test phase=after_superstep
+[2026-12-22 21:32:16] workflow   step         item=javascript-S6535--lib-response-js step=5/6  name=gate
+[2026-12-22 21:33:47] workflow   checkpoint   item=javascript-S6535--lib-response-js  lastStep=gate phase=after_superstep
+[2026-12-22 21:33:47] workflow   step         item=javascript-S6535--lib-response-js step=6/6  name=handover
+[2026-12-22 21:33:53] workflow   item_ready   item=javascript-S6535--lib-response-js step=6/6  pr=13 url=https://github.com/Jasjyot-Singh/night-crew-target/pull/13
+[2026-12-22 21:33:53] workflow   checkpoint   item=javascript-S6535--lib-response-js  lastStep=handover phase=after_superstep
+[2026-12-22 21:33:53] workflow   checkpoint   item=javascript-S6535--lib-response-js  lastStep=final phase=after_superstep
+[2026-12-22 21:33:53] workflow   checkpoint   item=javascript-S6535--lib-response-js  lastStep=final phase=finished
+[2026-12-22 21:33:54] workflow   checkpoint   item=javascript-S7773--lib-utils-js  lastStep=input phase=after_superstep
+[2026-12-22 21:33:54] workflow   step         item=javascript-S7773--lib-utils-js step=1/6  name=select
+[2026-12-22 21:33:54] workflow   checkpoint   item=javascript-S7773--lib-utils-js  lastStep=select phase=after_superstep
+[2026-12-22 21:33:54] workflow   step         item=javascript-S7773--lib-utils-js step=2/6  name=prepare
+[2026-12-22 21:34:13] workflow   checkpoint   item=javascript-S7773--lib-utils-js  lastStep=prepare phase=after_superstep
+[2026-12-22 21:34:13] workflow   step         item=javascript-S7773--lib-utils-js step=3/6  name=fix
+[2026-12-22 21:34:49] fixer      tirion_done  item=javascript-S7773--lib-utils-js step=3/6 attempt=1  ok=true modelSteps=3 durationMs=33388  Tirion usage: est. $0.04 (subscription, not billed)
+[2026-12-22 21:34:49] workflow   checkpoint   item=javascript-S7773--lib-utils-js  lastStep=fix phase=after_superstep
+[2026-12-22 21:34:49] workflow   step         item=javascript-S7773--lib-utils-js step=4/6  name=test
+[2026-12-22 21:34:56] workflow   checkpoint   item=javascript-S7773--lib-utils-js  lastStep=test phase=after_superstep
+[2026-12-22 21:34:56] workflow   step         item=javascript-S7773--lib-utils-js step=5/6  name=gate
+[2026-12-22 21:36:05] workflow   checkpoint   item=javascript-S7773--lib-utils-js  lastStep=gate phase=after_superstep
+[2026-12-22 21:36:05] workflow   step         item=javascript-S7773--lib-utils-js step=6/6  name=handover
+[2026-12-22 21:36:11] workflow   item_ready   item=javascript-S7773--lib-utils-js step=6/6  pr=14 url=https://github.com/Jasjyot-Singh/night-crew-target/pull/14
+[2026-12-22 21:36:11] workflow   checkpoint   item=javascript-S7773--lib-utils-js  lastStep=handover phase=after_superstep
+[2026-12-22 21:36:11] workflow   checkpoint   item=javascript-S7773--lib-utils-js  lastStep=final phase=after_superstep
+[2026-12-22 21:36:11] workflow   checkpoint   item=javascript-S7773--lib-utils-js  lastStep=final phase=finished
+[2026-12-22 21:36:11] loop       cycle_done   queued=20 skipped=28 ready=2 gaveUp=0 errors=0
+[2026-12-22 21:36:35] loop       heartbeat    tirionCalls=14 prsOpened=10 ready=13 queued=18 nextCycleAt=2026-12-22T16:21:35.094Z
+[2026-12-22 21:41:35] loop       heartbeat    tirionCalls=14 prsOpened=10 ready=13 queued=18 nextCycleAt=2026-12-22T16:21:35.094Z
+[2026-12-22 21:46:35] loop       heartbeat    tirionCalls=14 prsOpened=10 ready=13 queued=18 nextCycleAt=2026-12-22T16:21:35.094Z
+[2026-12-22 21:51:35] loop       heartbeat    tirionCalls=14 prsOpened=10 ready=13 queued=18 nextCycleAt=2026-12-22T16:41:35.095Z
+[2026-12-22 21:51:38] scout      scout_done   total=89 githubactions:S7637=1 githubactions:S8543=1 text:S8564=1 javascript:S3776=1 javascript:S9383=1 javascript:S6836=1 javascript:S2814=2 javascript:S2392=1 javascript:S7773=7 javascript:S6666=5 javascript:S7765=3 javascript:S3504=14 javascript:S6582=7 javascript:S7781=2 javascript:S7780=5 javascript:S3358=1 javascript:S7758=1 javascript:S4138=4 javascript:S1121=1 javascript:S7786=2 css:S4649=1 Web:InputWithoutLabelCheck=1 javascript:S8786=2 javascript:S7740=4 javascript:S6557=1 javascript:S7751=1 javascript:S6535=1 javascript:S6437=2 javascript:S7760=1 javascript:S7778=11 javascript:S7726=1 javascript:S4619=1 javascript:S2870=1
+[2026-12-22 21:51:39] triage     triage_done  queued=18 skipped=28 next=[{"id":"javascript-S7778--examples-content-negotiation-db-js","rule":"javascript:S7778","file":"examples/content-negotiation/db.js"},{"id":"javascript-S3504--examples-hello-world-index-js","rule":"javascript:S3504","file":"examples/hello-world/index.js"},{"id":"javascript-S3504--examples-multi-router-controllers-api-v1-js","rule":"javascript:S3504","file":"examples/multi-router/controllers/api_v1.js"},{"id":"javascript-S3504--examples-multi-router-controllers-api-v2-js","rule":"javascript:S3504","file":"examples/multi-router/controllers/api_v2.js"},{"id":"javascript-S3504--examples-multi-router-index-js","rule":"javascript:S3504","file":"examples/multi-router/index.js"},{"id":"javascript-S3504--examples-mvc-db-js","rule":"javascript:S3504","file":"examples/mvc/db.js"},{"id":"javascript-S7773--examples-params-index-js","rule":"javascript:S7773","file":"examples/params/index.js"},{"id":"javascript-S4138--lib-application-js","rule":"javascript:S4138","file":"lib/application.js"},{"id":"javascript-S6666--lib-request-js","rule":"javascript:S6666","file":"lib/request.js"},{"id":"javascript-S7781--lib-response-js","rule":"javascript:S7781","file":"lib/response.js"}]
+[2026-12-22 21:51:39] triage     skipped      item=githubactions-S7637---github-workflows-sonarqube-yml  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=githubactions-S8543---github-workflows-test-yml  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=text-S8564--package-json  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S3776--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S9383--examples-search-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S6836--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S2814--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S2392--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S3358--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S7758--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S1121--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S7786--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=css-S4649--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=Web-InputWithoutLabelCheck--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S8786--examples-markdown-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S7740--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S7740--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S7786--lib-application-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S7751--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S6437--examples-session-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S6437--examples-session-redis-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S2814--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S7740--examples-view-constructor-github-view-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S8786--examples-view-constructor-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S7760--examples-route-map-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S7726--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S4619--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] triage     skipped      item=javascript-S2870--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 21:51:39] workflow   checkpoint   item=javascript-S7778--examples-content-negotiation-db-js  lastStep=input phase=after_superstep
+[2026-12-22 21:51:39] workflow   step         item=javascript-S7778--examples-content-negotiation-db-js step=1/6  name=select
+[2026-12-22 21:51:39] workflow   checkpoint   item=javascript-S7778--examples-content-negotiation-db-js  lastStep=select phase=after_superstep
+[2026-12-22 21:51:39] workflow   step         item=javascript-S7778--examples-content-negotiation-db-js step=2/6  name=prepare
+[2026-12-22 21:52:22] workflow   checkpoint   item=javascript-S7778--examples-content-negotiation-db-js  lastStep=prepare phase=after_superstep
+[2026-12-22 21:52:22] workflow   step         item=javascript-S7778--examples-content-negotiation-db-js step=3/6  name=fix
+[2026-12-22 21:52:49] fixer      tirion_done  item=javascript-S7778--examples-content-negotiation-db-js step=3/6 attempt=1  ok=true modelSteps=3 durationMs=26530  Tirion usage: est. $0.04 (subscription, not billed)
+[2026-12-22 21:52:49] workflow   checkpoint   item=javascript-S7778--examples-content-negotiation-db-js  lastStep=fix phase=after_superstep
+[2026-12-22 21:52:49] workflow   step         item=javascript-S7778--examples-content-negotiation-db-js step=4/6  name=test
+[2026-12-22 21:52:56] workflow   checkpoint   item=javascript-S7778--examples-content-negotiation-db-js  lastStep=test phase=after_superstep
+[2026-12-22 21:52:56] workflow   step         item=javascript-S7778--examples-content-negotiation-db-js step=5/6  name=gate
+[2026-12-22 21:54:25] workflow   checkpoint   item=javascript-S7778--examples-content-negotiation-db-js  lastStep=gate phase=after_superstep
+[2026-12-22 21:54:25] workflow   step         item=javascript-S7778--examples-content-negotiation-db-js step=6/6  name=handover
+[2026-12-22 21:54:31] workflow   item_ready   item=javascript-S7778--examples-content-negotiation-db-js step=6/6  pr=15 url=https://github.com/Jasjyot-Singh/night-crew-target/pull/15
+[2026-12-22 21:54:31] workflow   checkpoint   item=javascript-S7778--examples-content-negotiation-db-js  lastStep=handover phase=after_superstep
+[2026-12-22 21:54:31] workflow   checkpoint   item=javascript-S7778--examples-content-negotiation-db-js  lastStep=final phase=after_superstep
+[2026-12-22 21:54:31] workflow   checkpoint   item=javascript-S7778--examples-content-negotiation-db-js  lastStep=final phase=finished
+[2026-12-22 21:54:31] workflow   checkpoint   item=javascript-S3504--examples-hello-world-index-js  lastStep=input phase=after_superstep
+[2026-12-22 21:54:31] workflow   step         item=javascript-S3504--examples-hello-world-index-js step=1/6  name=select
+[2026-12-22 21:54:31] workflow   checkpoint   item=javascript-S3504--examples-hello-world-index-js  lastStep=select phase=after_superstep
+[2026-12-22 21:54:31] workflow   step         item=javascript-S3504--examples-hello-world-index-js step=2/6  name=prepare
+[2026-12-22 21:54:45] workflow   checkpoint   item=javascript-S3504--examples-hello-world-index-js  lastStep=prepare phase=after_superstep
+[2026-12-22 21:54:45] workflow   step         item=javascript-S3504--examples-hello-world-index-js step=3/6  name=fix
+[2026-12-22 21:55:12] fixer      tirion_done  item=javascript-S3504--examples-hello-world-index-js step=3/6 attempt=1  ok=true modelSteps=3 durationMs=25794  Tirion usage: est. $0.04 (subscription, not billed)
+[2026-12-22 21:55:12] workflow   checkpoint   item=javascript-S3504--examples-hello-world-index-js  lastStep=fix phase=after_superstep
+[2026-12-22 21:55:12] workflow   step         item=javascript-S3504--examples-hello-world-index-js step=4/6  name=test
+[2026-12-22 21:55:19] workflow   checkpoint   item=javascript-S3504--examples-hello-world-index-js  lastStep=test phase=after_superstep
+[2026-12-22 21:55:19] workflow   step         item=javascript-S3504--examples-hello-world-index-js step=5/6  name=gate
+[2026-12-22 21:56:35] loop       heartbeat    tirionCalls=16 prsOpened=12 ready=14 in_progress=1 queued=18 nextCycleAt=2026-12-22T16:41:35.095Z
+[2026-12-22 21:56:48] workflow   checkpoint   item=javascript-S3504--examples-hello-world-index-js  lastStep=gate phase=after_superstep
+[2026-12-22 21:56:48] workflow   step         item=javascript-S3504--examples-hello-world-index-js step=6/6  name=handover
+[2026-12-22 21:56:54] workflow   item_ready   item=javascript-S3504--examples-hello-world-index-js step=6/6  pr=16 url=https://github.com/Jasjyot-Singh/night-crew-target/pull/16
+[2026-12-22 21:56:54] workflow   checkpoint   item=javascript-S3504--examples-hello-world-index-js  lastStep=handover phase=after_superstep
+[2026-12-22 21:56:54] workflow   checkpoint   item=javascript-S3504--examples-hello-world-index-js  lastStep=final phase=after_superstep
+[2026-12-22 21:56:54] workflow   checkpoint   item=javascript-S3504--examples-hello-world-index-js  lastStep=final phase=finished
+[2026-12-22 21:56:54] loop       cycle_done   queued=18 skipped=28 ready=2 gaveUp=0 errors=0
+[2026-12-22 22:01:35] loop       heartbeat    tirionCalls=16 prsOpened=12 ready=15 queued=16 nextCycleAt=2026-12-22T16:41:35.095Z
+[2026-12-22 22:06:35] loop       heartbeat    tirionCalls=16 prsOpened=12 ready=15 queued=16 nextCycleAt=2026-12-22T16:41:35.095Z
+[2026-12-22 22:11:35] loop       heartbeat    tirionCalls=16 prsOpened=12 ready=15 queued=16 nextCycleAt=2026-12-22T17:01:35.098Z
+[2026-12-22 22:11:38] scout      scout_done   total=89 githubactions:S7637=1 githubactions:S8543=1 text:S8564=1 javascript:S3776=1 javascript:S9383=1 javascript:S6836=1 javascript:S2814=2 javascript:S2392=1 javascript:S7773=7 javascript:S6666=5 javascript:S7765=3 javascript:S3504=14 javascript:S6582=7 javascript:S7781=2 javascript:S7780=5 javascript:S3358=1 javascript:S7758=1 javascript:S4138=4 javascript:S1121=1 javascript:S7786=2 css:S4649=1 Web:InputWithoutLabelCheck=1 javascript:S8786=2 javascript:S7740=4 javascript:S6557=1 javascript:S7751=1 javascript:S6535=1 javascript:S6437=2 javascript:S7760=1 javascript:S7778=11 javascript:S7726=1 javascript:S4619=1 javascript:S2870=1
+[2026-12-22 22:11:39] triage     triage_done  queued=16 skipped=28 next=[{"id":"javascript-S3504--examples-multi-router-controllers-api-v1-js","rule":"javascript:S3504","file":"examples/multi-router/controllers/api_v1.js"},{"id":"javascript-S3504--examples-multi-router-controllers-api-v2-js","rule":"javascript:S3504","file":"examples/multi-router/controllers/api_v2.js"},{"id":"javascript-S3504--examples-multi-router-index-js","rule":"javascript:S3504","file":"examples/multi-router/index.js"},{"id":"javascript-S3504--examples-mvc-db-js","rule":"javascript:S3504","file":"examples/mvc/db.js"},{"id":"javascript-S7773--examples-params-index-js","rule":"javascript:S7773","file":"examples/params/index.js"},{"id":"javascript-S4138--lib-application-js","rule":"javascript:S4138","file":"lib/application.js"},{"id":"javascript-S6666--lib-request-js","rule":"javascript:S6666","file":"lib/request.js"},{"id":"javascript-S7781--lib-response-js","rule":"javascript:S7781","file":"lib/response.js"},{"id":"javascript-S4138--lib-response-js","rule":"javascript:S4138","file":"lib/response.js"},{"id":"javascript-S6582--lib-view-js","rule":"javascript:S6582","file":"lib/view.js"}]
+[2026-12-22 22:11:39] triage     skipped      item=githubactions-S7637---github-workflows-sonarqube-yml  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=githubactions-S8543---github-workflows-test-yml  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=text-S8564--package-json  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S3776--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S9383--examples-search-index-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S6836--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S2814--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S2392--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S3358--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S7758--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S1121--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S7786--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=css-S4649--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=Web-InputWithoutLabelCheck--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S8786--examples-markdown-index-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S7740--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S7740--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S7786--lib-application-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S7751--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S6437--examples-session-index-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S6437--examples-session-redis-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S2814--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S7740--examples-view-constructor-github-view-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S8786--examples-view-constructor-index-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S7760--examples-route-map-index-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S7726--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S4619--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] triage     skipped      item=javascript-S2870--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 22:11:39] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v1-js  lastStep=input phase=after_superstep
+[2026-12-22 22:11:39] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v1-js step=1/6  name=select
+[2026-12-22 22:11:39] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v1-js  lastStep=select phase=after_superstep
+[2026-12-22 22:11:39] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v1-js step=2/6  name=prepare
+[2026-12-22 22:12:16] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v1-js  lastStep=prepare phase=after_superstep
+[2026-12-22 22:12:16] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v1-js step=3/6  name=fix
+[2026-12-22 22:12:47] fixer      tirion_done  item=javascript-S3504--examples-multi-router-controllers-api-v1-js step=3/6 attempt=1  ok=true modelSteps=3 durationMs=30642  Tirion usage: est. $0.04 (subscription, not billed)
+[2026-12-22 22:12:47] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v1-js  lastStep=fix phase=after_superstep
+[2026-12-22 22:12:47] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v1-js step=4/6  name=test
+[2026-12-22 22:12:54] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v1-js  lastStep=test phase=after_superstep
+[2026-12-22 22:12:54] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v1-js step=5/6  name=gate
+[2026-12-22 22:14:23] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v1-js  lastStep=gate phase=after_superstep
+[2026-12-22 22:14:23] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v1-js step=6/6  name=handover
+[2026-12-22 22:14:28] workflow   item_ready   item=javascript-S3504--examples-multi-router-controllers-api-v1-js step=6/6  pr=17 url=https://github.com/Jasjyot-Singh/night-crew-target/pull/17
+[2026-12-22 22:14:29] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v1-js  lastStep=handover phase=after_superstep
+[2026-12-22 22:14:29] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v1-js  lastStep=final phase=after_superstep
+[2026-12-22 22:14:29] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v1-js  lastStep=final phase=finished
+[2026-12-22 22:14:29] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v2-js  lastStep=input phase=after_superstep
+[2026-12-22 22:14:29] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v2-js step=1/6  name=select
+[2026-12-22 22:14:29] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v2-js  lastStep=select phase=after_superstep
+[2026-12-22 22:14:29] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v2-js step=2/6  name=prepare
+[2026-12-22 22:14:44] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v2-js  lastStep=prepare phase=after_superstep
+[2026-12-22 22:14:44] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v2-js step=3/6  name=fix
+[2026-12-22 22:15:13] fixer      tirion_done  item=javascript-S3504--examples-multi-router-controllers-api-v2-js step=3/6 attempt=1  ok=true modelSteps=3 durationMs=28660  Tirion usage: est. $0.05 (subscription, not billed)
+[2026-12-22 22:15:13] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v2-js  lastStep=fix phase=after_superstep
+[2026-12-22 22:15:13] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v2-js step=4/6  name=test
+[2026-12-22 22:15:20] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v2-js  lastStep=test phase=after_superstep
+[2026-12-22 22:15:20] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v2-js step=5/6  name=gate
+[2026-12-22 22:16:35] loop       heartbeat    tirionCalls=18 prsOpened=14 ready=16 in_progress=1 queued=16 nextCycleAt=2026-12-22T17:01:35.098Z
+[2026-12-22 22:16:50] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v2-js  lastStep=gate phase=after_superstep
+[2026-12-22 22:16:50] workflow   step         item=javascript-S3504--examples-multi-router-controllers-api-v2-js step=6/6  name=handover
+[2026-12-22 22:16:55] workflow   item_ready   item=javascript-S3504--examples-multi-router-controllers-api-v2-js step=6/6  pr=18 url=https://github.com/Jasjyot-Singh/night-crew-target/pull/18
+[2026-12-22 22:16:55] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v2-js  lastStep=handover phase=after_superstep
+[2026-12-22 22:16:55] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v2-js  lastStep=final phase=after_superstep
+[2026-12-22 22:16:55] workflow   checkpoint   item=javascript-S3504--examples-multi-router-controllers-api-v2-js  lastStep=final phase=finished
+[2026-12-22 22:16:56] loop       cycle_done   queued=16 skipped=28 ready=2 gaveUp=0 errors=0
+[2026-12-22 22:21:35] loop       heartbeat    tirionCalls=18 prsOpened=14 ready=17 queued=14 nextCycleAt=2026-12-22T17:01:35.098Z
+[2026-12-22 22:26:35] loop       heartbeat    tirionCalls=18 prsOpened=14 ready=17 queued=14 nextCycleAt=2026-12-22T17:01:35.098Z
+[2026-12-22 22:31:35] loop       heartbeat    tirionCalls=18 prsOpened=14 ready=17 queued=14 nextCycleAt=2026-12-22T17:21:35.115Z
