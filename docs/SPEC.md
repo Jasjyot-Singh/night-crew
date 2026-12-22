@@ -232,7 +232,8 @@ Run Tirion as an Omega CLI subagent (cookbook 52 pattern) using `CommandSubagent
   "--access", "workspace", "--prompt-permission-mode", "auto-approve-ask", "--timeout",
   String(timeoutSec), "--quiet", ...extraArgs]`; the task (prompt) is written to stdin.
   The sandbox is `new LocalSandbox({ mode: "local", root: cwd, inheritEnv: true })` (Tirion needs
-  the user's profile env to find its credentials). Variables that `childEnv` withholds are blanked,
+  the user's profile env to find its credentials). Variables that `childEnv` withholds are blanked, its `PATH` (absolute entries only; empty and
+  relative ones such as `.` are removed, for every child process) replaces the host's,
   then `env` (config `tirion.env`) is added on top.
 - Parse stdout as the `result-json` aggregate when possible; return
   `{ ok, exitCode, summary, costUsd?, error?, modelSteps?, timedOut?, raw, durationMs }`. `ok` =
@@ -518,7 +519,10 @@ migration keeps the fallback. `memory_backend` (`omega-file` or `fallback`) is l
 - `recordExample({ rule, file, before, after })` on success: the first changed hunk, each side at
   most 30 lines.
 - `ruleStats(rule)` → `{ successes, failures, rejections }` (`gave_up` is not counted again as a
-  failure), `examples(rule, limit)`, `forget(rule?)`.
+  failure), `examples(rule, limit)`, `forget(rule?)`, `has("outcome"|"rejected", rule, file)`.
+- At the start of `run` and `once` (`state/backfill.ts`): each `ready`/`merged` ledger entry without
+  an outcome record gets a `passed` one, each `rejected` entry without a rejection gets a `rejected`
+  decision (`by: "backfill"`); `memory_backfilled` is logged with the count.
 
 Uses: triage queues a rule last after ≥ 2 failures with no success and skips it with
 `rejected by a human before` after a rejection; the fixer prompt shows earlier fixes; the Trust
@@ -538,10 +542,12 @@ with `node:http` and one self-contained page (inline CSS and JS, nothing loaded 
   stopped })` (`dashboard/data.ts`, pure) returns: `shift` (started, ends, hours unattended,
   paused, stopped, ended), `heartbeat` (interval, last, alive), `counters` (Tirion calls and PRs
   with their budgets), `statusCounts`, `current` (the item in progress and its step), `items`,
-  `events` (the last 200 non-heartbeat ones, newest first, with their level), `heartbeats`,
+  `events` (the last 60, newest first, with their level, leaving out `heartbeat`, `checkpoint` and
+  triage `skipped`; `triage_done` has the counts), `heartbeats`,
   `restarts` (`restart_detected`, `resume`, `shift_resumed`) and `memory` (successes, failures and
   rejections per rule, for the allowed rules with a record and the rules in the ledger).
 - Events are read with `readEvents` since the shift in `state/shift.json` started; without one, as
   for the report. Hours unattended end at `shift_end`, and never pass the planned end.
+- The page fits 1280×720 without page scrolling; the PR cards and the timeline scroll in their panels.
 - The page polls every 5 s. The heartbeat dot is red when the last heartbeat is older than twice
   `loop.heartbeatMinutes`, or when there is none. Data reaches the DOM only through `textContent`.

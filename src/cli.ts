@@ -28,6 +28,7 @@ import {
   type CycleOptions,
   type Stopper,
 } from "./loop/nightly.ts";
+import { backfillMemory } from "./state/backfill.ts";
 import { loadLedger, saveLedger, type Ledger } from "./state/ledger.ts";
 import { createLogger, withListener, type Log } from "./state/logger.ts";
 import {
@@ -462,6 +463,7 @@ async function work(args: CliArgs): Promise<void> {
   const stopper = createStopper(log, STOP_FILE);
   const rawMemory = await startShiftMemory(log);
   const memory = guardMemory(rawMemory, log);
+  await backfillMemory(ledger, memory, log);
   const save = (): void => saveLedger(ledger);
   const deps = createCycleDeps({ config, log, ledger, stopper, memory, save });
   const cycle = (options: CycleOptions) => runCycle(deps, options);

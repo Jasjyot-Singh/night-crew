@@ -1,5 +1,5 @@
 import type { CommandSubagentRunner } from "@future-agi/omega-core";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   parseTirionResult,
@@ -134,6 +134,20 @@ describe("runTirion", () => {
     };
     await runTirion({ ...options(), runner: { run } });
     expect(seen.trim()).toBe("||kept");
+  }, 20_000);
+
+  it("gives Tirion a PATH without relative entries", async () => {
+    // Windows spells it `Path`; stubbing the existing name avoids a second variable.
+    const name = Object.keys(process.env).find((key) => /^path$/i.test(key)) ?? "PATH";
+    vi.stubEnv(name, [".", temp(), ""].join(delimiter));
+    let seen = "";
+    const run: CommandSubagentRunner["run"] = async ({ sandbox }) => {
+      const script = "console.log(process.env.PATH)";
+      seen = (await sandbox.run({ command: process.execPath, args: ["-e", script] })).stdout;
+      return fakeRunner(0, output).run({} as never);
+    };
+    await runTirion({ ...options(), runner: { run } });
+    expect(seen.trim()).toBe(temp());
   }, 20_000);
 
   it("adds the configured variables to Tirion's environment", async () => {

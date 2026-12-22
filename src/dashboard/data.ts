@@ -8,7 +8,7 @@ import { STEPS, type ItemStatus, type LedgerEntry, type StepId } from "../types.
 
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
-const MAX_EVENTS = 200;
+const MAX_EVENTS = 60;
 const MAX_MESSAGE = 200;
 const LIFECYCLE = new Set(["shift_start", "shift_resumed", "shift_end"]);
 const INCIDENTS = new Set(["restart_detected", "resume", "shift_resumed"]);
@@ -148,6 +148,12 @@ function currentItem(entries: LedgerEntry[], events: LogRecord[]): CurrentItem |
   return { id, rule, file, step: STEPS[stepNumber - 1] ?? null, stepNumber };
 }
 
+/** Heartbeats and checkpoints are noise; `triage_done` counts what triage skipped. */
+function onTimeline({ agent, event }: LogRecord): boolean {
+  if (event === "heartbeat" || event === "checkpoint") return false;
+  return !(agent === "triage" && event === "skipped");
+}
+
 function incident(record: LogRecord) {
   const { ts, event, item = null } = record;
   return { time: ts, event, item, detail: detail(record) };
@@ -174,7 +180,7 @@ export function dashboardData(input: DashboardInput) {
     current: currentItem(entries, events),
     items: entries.map(itemData),
     events: events
-      .filter((e) => e.event !== "heartbeat")
+      .filter(onTimeline)
       .slice(-MAX_EVENTS)
       .reverse()
       .map(timelineEvent),

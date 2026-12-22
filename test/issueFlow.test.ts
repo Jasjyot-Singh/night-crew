@@ -305,6 +305,7 @@ describe("runItem", () => {
       recordDecision: broken,
       recordExample: broken,
       ruleStats: broken,
+      has: broken,
       examples: broken,
       forget: broken,
     };

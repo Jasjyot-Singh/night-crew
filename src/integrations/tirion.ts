@@ -42,6 +42,7 @@ export interface CommandHost {
   exists: (path: string) => boolean;
 }
 
+const PROCESS_HOST: CommandHost = { env: process.env, platform: process.platform, exists: existsSync };
 const DEFAULT_COMMAND = "tirion";
 /** Extra time over `--timeout`, so that Tirion can stop by itself and print its result. */
 const KILL_GRACE_SEC = 60;
@@ -53,7 +54,7 @@ const MAX_SUMMARY = 2000;
  */
 export function resolveTirionCommand(
   configured: string,
-  host: CommandHost = { env: process.env, platform: process.platform, exists: existsSync },
+  host: CommandHost = PROCESS_HOST,
 ): string {
   const { env, platform, exists } = host;
   if (env.TIRION_PATH) return env.TIRION_PATH;
@@ -113,12 +114,13 @@ function failedToStart(stdout: string, stderr: string): boolean {
 
 /**
  * `inheritEnv` copies the whole host environment and cannot drop a variable, so every one that
- * `childEnv` leaves out is overridden with an empty value.
+ * `childEnv` leaves out is overridden with an empty value, and every one it changes (`PATH`) with
+ * the changed value.
  */
-function withheldVariables(env: NodeJS.ProcessEnv): Record<string, string> {
+function envOverrides(env: NodeJS.ProcessEnv): Record<string, string> {
   const allowed = childEnv(env);
-  const withheld = Object.keys(env).filter((name) => !(name in allowed));
-  return Object.fromEntries(withheld.map((name) => [name, ""]));
+  const changed = Object.keys(env).filter((name) => allowed[name] !== env[name]);
+  return Object.fromEntries(changed.map((name) => [name, allowed[name] ?? ""]));
 }
 
 /** Runs Tirion headless in `cwd`. Throws `TirionStartError` only when the binary cannot be started. */
@@ -150,7 +152,7 @@ export async function runTirion(options: TirionOptions): Promise<TirionResult> {
     mode: "local",
     root: cwd,
     inheritEnv: true,
-    env: { ...withheldVariables(process.env), ...options.env },
+    env: { ...envOverrides(process.env), ...options.env },
   });
   try {
     const result = await runner.run({

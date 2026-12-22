@@ -78,10 +78,21 @@ describe("dashboardData", () => {
     expect(data.events[0]).toMatchObject({ level: "warn", message: "usage", item: null });
   });
 
-  it("keeps the last 200 non-heartbeat events", () => {
+  it("leaves heartbeats, checkpoints and skipped items off the timeline", () => {
+    const noisy = [
+      record("2026-12-22T22:00:00Z", "triage_done", { agent: "triage", data: { queued: 1, skipped: 2 } }),
+      record("2026-12-22T22:00:01Z", "skipped", { agent: "triage", item: "a" }),
+      record("2026-12-22T22:00:02Z", "checkpoint", { agent: "workflow" }),
+      record("2026-12-22T22:00:03Z", "heartbeat"),
+    ];
+    const data = dashboardData(input({ events: noisy }));
+    expect(data.events.map((e) => e.event)).toEqual(["triage_done"]);
+  });
+
+  it("keeps the last 60 timeline events", () => {
     const many = Array.from({ length: 250 }, (_, i) => record("2026-12-22T22:00:00Z", `e${i}`));
     const data = dashboardData(input({ events: many }));
-    expect(data.events).toHaveLength(200);
+    expect(data.events).toHaveLength(60);
     expect(data.events[0].event).toBe("e249");
   });
 

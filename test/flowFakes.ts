@@ -117,6 +117,10 @@ export function fakeMemory() {
       failures: outcomes.filter((o) => o.rule === name && o.outcome === "failed").length,
       rejections: decisions.filter((d) => d.rule === name && d.decision === "rejected").length,
     }),
+    has: async (what, name, file) =>
+      what === "outcome"
+        ? outcomes.some((o) => o.rule === name && o.file === file)
+        : decisions.some((d) => d.rule === name && d.file === file && d.decision === "rejected"),
     examples: async (name, limit) =>
       examples.filter((e) => e.rule === name).reverse().slice(0, limit),
     forget: async () => {},

@@ -54,6 +54,8 @@ export interface ShiftMemory {
   recordDecision(input: DecisionInput): Promise<void>;
   recordExample(input: ExampleInput): Promise<void>;
   ruleStats(rule: string): Promise<RuleStats>;
+  /** Whether this rule and file have any outcome, or a rejection by a human. */
+  has(what: "outcome" | "rejected", rule: string, file: string): Promise<boolean>;
   /** The newest first. */
   examples(rule: string, limit: number): Promise<ExampleInput[]>;
   /** Deletes the memories of one rule, or all of them. */
@@ -127,6 +129,11 @@ export function createShiftMemory(open: () => RecordStore): ShiftMemory {
         failures: count(records, "outcome", "failed"),
         rejections: count(records, "decision", "rejected"),
       };
+    },
+    async has(what, rule, file) {
+      const [key, value] = what === "outcome" ? ["type", "outcome"] : ["decision", "rejected"];
+      const records = await ofRule(open(), rule);
+      return records.some((r) => r.metadata?.file === file && r.metadata[key] === value);
     },
     async examples(rule, limit) {
       const found = await open().search({
@@ -290,6 +297,8 @@ export function guardMemory(memory: ShiftMemory, log: Log): ShiftMemory {
     recordDecision: (input) => guard("recordDecision", undefined, () => memory.recordDecision(input)),
     recordExample: (input) => guard("recordExample", undefined, () => memory.recordExample(input)),
     ruleStats: (rule) => guard("ruleStats", NO_STATS, () => memory.ruleStats(rule)),
+    // Answers "yes" when unknown, so that nothing is recorded twice.
+    has: (what, rule, file) => guard("has", true, () => memory.has(what, rule, file)),
     examples: (rule, limit) => guard("examples", [], () => memory.examples(rule, limit)),
     forget: (rule) => guard("forget", undefined, () => memory.forget(rule)),
   };

@@ -1,3 +1,4 @@
+import { delimiter, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { childEnv, runCommand } from "../src/integrations/exec.ts";
 import { useTempDir } from "./helpers.ts";
@@ -16,8 +17,9 @@ function isAlive(pid: number): boolean {
 
 describe("childEnv", () => {
   it("drops tokens, secrets and keys and keeps the rest", () => {
+    const path = resolve("bin");
     const env = {
-      PATH: "p",
+      PATH: path,
       USERPROFILE: "u",
       SONAR_TOKEN: "1",
       GITHUB_TOKEN: "2",
@@ -26,8 +28,14 @@ describe("childEnv", () => {
       client_secret: "5",
       OPENAI_API_KEY: "6",
     };
-    expect(childEnv(env)).toEqual({ PATH: "p", USERPROFILE: "u" });
+    expect(childEnv(env)).toEqual({ PATH: path, USERPROFILE: "u" });
     expect(env.SONAR_TOKEN).toBe("1");
+  });
+
+  it.each(["PATH", "Path"])("keeps only the absolute entries of %s", (name) => {
+    const [first, second] = [resolve("one"), resolve("two")];
+    const value = [first, "", ".", "..", "node_modules/.bin", second, ""].join(delimiter);
+    expect(childEnv({ [name]: value })).toEqual({ [name]: [first, second].join(delimiter) });
   });
 
   it("is what a child process gets by default", async () => {
