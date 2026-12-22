@@ -183,6 +183,7 @@ describe("fixer with memory", () => {
         getRule: async () => rule,
         runTirion,
         diffStats: async () => ({ files: [item.file], added: 1, removed: 1 }),
+        changedRanges: async () => [{ start: 1, end: 1 }],
         resetHard: async () => {},
         policy,
         testCommand: "npm test",

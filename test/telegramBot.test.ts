@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { CheckRun, PullRequest } from "../src/integrations/github.ts";
@@ -126,6 +126,18 @@ describe("approve", () => {
     ]);
   });
 
+  it.each(["in_progress", "gave_up", "rejected", "merged"] as const)(
+    "refuses to merge an entry that is %s",
+    async (status) => {
+      const { deps, ledger, sent } = setup();
+      ledger.entries[item.id].status = status;
+      await handleUpdate(deps, press("m:7"));
+      expect(deps.github.mergePullRequest).not.toHaveBeenCalled();
+      expect(ledger.entries[item.id].status).toBe(status);
+      expect(sent("answerCallbackQuery")[0].text).toBe(`Pull request 7 is not ready (status: ${status})`);
+    },
+  );
+
   it("stays merged when the branch cannot be deleted", async () => {
     const { deps, ledger } = setup();
     deps.github.deleteBranch.mockRejectedValue(new Error("protected"));
@@ -214,7 +226,7 @@ describe("runBot", () => {
     const phone = { ...deps.phone, getUpdates };
     await runBot({ ...deps, phone }, controller.signal);
     expect(offsets).toEqual([0, 11]);
-    expect(loadOffset(deps.stateDir)).toBe(11);
+    expect(loadOffset(deps.stateDir, deps.log)).toBe(11);
     expect(JSON.parse(readFileSync(join(deps.stateDir, "telegram.json"), "utf8"))).toEqual({ offset: 11 });
     expect(deps.report).toHaveBeenCalledTimes(1);
   });
@@ -238,13 +250,31 @@ describe("runBot", () => {
     expect(deps.log).toHaveBeenCalledWith(expect.objectContaining({ event: "bot_poll_failed" }));
   });
 
-  it("survives an unreadable offset file", async () => {
+  it.each(["not json", "null", '{"offset":"11"}', "{}"])(
+    "starts from 0 after a corrupt offset file: %s",
+    async (content) => {
+      const { deps } = setup();
+      await handleUpdate(deps, text("/pause"));
+      writeFileSync(join(deps.stateDir, "telegram.json"), content);
+      const controller = new AbortController();
+      const offsets: number[] = [];
+      const getUpdates = async (offset: number) => {
+        offsets.push(offset);
+        if (offsets.length === 2) controller.abort();
+        return [];
+      };
+      await runBot({ ...deps, phone: { ...deps.phone, getUpdates } }, controller.signal);
+      expect(offsets).toEqual([0, 0]);
+      const resets = deps.log.mock.calls.filter(([event]) => event.event === "bot_offset_reset");
+      expect(resets).toHaveLength(1);
+    },
+  );
+
+  it("starts from 0 when the offset file cannot be read", () => {
     const { deps } = setup();
-    await handleUpdate(deps, text("/pause"));
-    writeFileSync(join(deps.stateDir, "telegram.json"), "not json");
-    const controller = new AbortController();
-    await runBot(deps, controller.signal, async () => controller.abort());
-    expect(deps.log).toHaveBeenCalledWith(expect.objectContaining({ event: "bot_poll_failed" }));
+    mkdirSync(join(deps.stateDir, "telegram.json"), { recursive: true });
+    expect(loadOffset(deps.stateDir, deps.log)).toBe(0);
+    expect(deps.log).toHaveBeenCalledWith(expect.objectContaining({ event: "bot_offset_reset" }));
   });
 
   it("stops the long poll when asked to", async () => {

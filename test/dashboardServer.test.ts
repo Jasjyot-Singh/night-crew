@@ -27,7 +27,9 @@ function setUp() {
   ledger.entries[item.id] = { ...ledgerEntry(item, "ready"), pr: 7, reason: hostile };
   writeFileSync(join(stateDir, "ledger.json"), JSON.stringify(ledger));
   const event = { ts: "2026-12-22T22:00:00Z", agent: "loop", event: "shift_start" };
-  writeFileSync(join(runsDir, "2026-12-22.jsonl"), `${JSON.stringify(event)}\n{"ts":"2026`);
+  const done = { ts: "2026-12-22T22:30:00Z", agent: "workflow", event: "item_ready", item: item.id };
+  const lines = [JSON.stringify(event), JSON.stringify(done), '{"ts":"2026'];
+  writeFileSync(join(runsDir, "2026-12-22.jsonl"), lines.join("\n"));
   const warn = vi.fn();
   const read = createStateReader({
     config: {
@@ -68,7 +70,8 @@ describe("dashboard server", () => {
     expect(state.headers.get("cache-control")).toBe("no-store");
     expect(await state.json()).toMatchObject({
       items: [{ id: item.id }],
-      events: [{ event: "shift_start" }],
+      events: [{ event: "item_ready" }, { event: "shift_start" }],
+      skippedLines: 1,
       memory: [{ rule: item.rule }],
     });
     expect((await fetch(`${base}/state/ledger.json`)).status).toBe(404);

@@ -41,6 +41,8 @@ describe("loadConfig", () => {
     ["policy", "excludedPaths", [1]],
     ["policy", "maxChangedLines", 1.5],
     ["policy", "recentChangeHours", -1],
+    ["policy", "ruleRisk", { "javascript:S3504": "none" }],
+    ["policy", "lowRiskPaths", "examples/"],
     ["budgets", "maxAttempts", 0],
     ["loop", "hours", 0],
     ["loop", "pushLogsMinutes", -1],
@@ -61,6 +63,11 @@ describe("loadConfig", () => {
 
   it("defaults loop.itemsPerCycle to 2", () => {
     expect(loadWith("loop", "itemsPerCycle", undefined)().loop.itemsPerCycle).toBe(2);
+  });
+
+  it("defaults the trust policy", () => {
+    expect(loadWith("policy", "ruleRisk", undefined)().policy.ruleRisk).toEqual({});
+    expect(loadWith("policy", "lowRiskPaths", undefined)().policy.lowRiskPaths).toEqual(["examples/"]);
   });
 
   it("names a missing field", () => {

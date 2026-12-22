@@ -6,6 +6,7 @@ import { publish, type PublishDeps } from "../src/agents/gatekeeper.ts";
 import { DRILL_LINE, readDrills } from "../src/drills.ts";
 import { STEPS, runItem, type FlowDeps } from "../src/workflow/issueFlow.ts";
 import {
+  changedRanges,
   fakeFlowDeps,
   ledgerEntry,
   passingGate,
@@ -72,6 +73,7 @@ describe("gate-fail drill", () => {
         return tirionResult();
       },
       diffStats: async () => ({ files: [item.file], added: 1, removed: 1 }),
+      changedRanges,
       resetHard: async () => {},
       policy,
       testCommand: "npm test",

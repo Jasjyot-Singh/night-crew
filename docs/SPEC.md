@@ -55,6 +55,8 @@ src/
   dashboard/page.html     # the self-contained page
   workflow/issueFlow.ts   # the 6-step Omega workflow for one work item
   workflow/receipt.ts     # the PR receipt comment
+  agents/trust.ts         # the Trust Score
+  agents/rescore.ts       # recomputes stored Trust Scores
   loop/nightly.ts         # cycles, budgets, STOP file, heartbeat
   loop/alerts.ts          # log events -> phone alerts
 test/                     # vitest
@@ -90,7 +92,9 @@ naming the field):
     "maxIssuesPerItem": 10,
     "maxFilesChanged": 1,
     "maxChangedLines": 80,
-    "recentChangeHours": 24
+    "recentChangeHours": 24,
+    "ruleRisk": { "javascript:S3504": "medium" },
+    "lowRiskPaths": ["examples/"]
   },
   "budgets": { "tirionCallsPerNight": 60, "prsPerNight": 15, "maxAttempts": 3 },
   "loop": { "cycleMinutes": 20, "heartbeatMinutes": 5, "hours": 8, "pushLogsMinutes": 60, "itemsPerCycle": 2 },
@@ -98,6 +102,10 @@ naming the field):
     "env": { "TIRION_BUILD_PROVIDER_PROFILE": "claude_code", "TIRION_BUILD_BASE_MODEL": "claude-sonnet-5-6" } }
 }
 ```
+
+`policy.ruleRisk` is optional (default `{}`): a map from rule key to `low`, `medium` or `high`; a
+rule not in the map counts as `medium`. `policy.lowRiskPaths` is optional (default
+`["examples/"]`): path prefixes of examples and demos. Both are used by the Trust Score only.
 
 `loop.pushLogsMinutes` is optional (default 60; 0 turns log pushes off, see 8.2).
 
@@ -122,11 +130,12 @@ export interface WorkItem { id: string; rule: string; file: string; issues: Sona
   branch: string; }  // one item = one rule in one file
 export type ItemStatus = "queued" | "in_progress" | "ready" | "merged" | "rejected" | "gave_up" | "skipped";
 export interface Attempt { n: number; startedAt: string; endedAt?: string; outcome?: string;
-  reason?: string; commit?: string; tirionCostUsd?: number; diff?: DiffStats; }
+  reason?: string; commit?: string; tirionCostUsd?: number; modelSteps?: number; diff?: DiffStats; }
 export interface DiffStats { files: string[]; added: number; removed: number; }
 export interface LedgerEntry { id: string; rule: string; file: string; issueKeys: string[];
   status: ItemStatus; branch: string; pr?: number; prUrl?: string; attempts: Attempt[];
-  reason?: string; updatedAt: string; }
+  reason?: string; trustScore?: number; trustLevel?: "high" | "medium" | "low"; trustReasons?: string[];
+  prDiff?: DiffStats; updatedAt: string; }
 ```
 
 - `WorkItem.id` = `${ruleSlug}--${fileSlug}` where `ruleSlug` is the rule with `:` replaced by `-`
@@ -220,6 +229,9 @@ none exists it throws `GitHub CLI not found: install it or set GH_PATH / GITHUB_
   worktree from `origin/<branch>`; else create the branch from `origin/<baseBranch>`. Returns
   `{ dir, baseSha, reused }`.
 - `diffStats(dir, baseRef)`: `git diff --numstat <baseRef>` + untracked files → `DiffStats`.
+- `changedRanges(dir, baseRef, file)`: the old-side line ranges `{ start, end }` of the hunk headers
+  of `git diff -U0 <baseRef> -- <file>`. A pure insertion (`-12,0`) is the line it follows. Output
+  without a hunk header gives no range.
 - `commitAll(dir, message)`: `git add -A` then `git commit -m` (returns new sha; returns
   `undefined` when nothing to commit).
 - `push(dir, branch)`: `git push -u origin <branch>` (never force).
@@ -286,7 +298,11 @@ Queue order: items with an `in_progress` ledger entry first (resume), then items
   the attempt's start commit. Diff guard (pure, exported `checkDiff(diff, item, policy)`):
   fail when no file changed (`no change made`), when a file other than `item.file` changed
   (`changed files outside scope: …`), or when added+removed > `maxChangedLines`
-  (`diff too large`). On guard failure, `resetHard` the worktree to the start commit.
+  (`diff too large`), or when an issue with a line number has no changed range within 3 lines of it
+  (`change does not touch flagged line(s): <lines>`; issues without a line number are skipped). The
+  ranges come from `changedRanges` against the merge base with `origin/<baseBranch>`, whose line
+  numbers are the ones SonarQube reported, so that a retry on top of an earlier commit counts that
+  commit's changes too. On guard failure, `resetHard` the worktree to the start commit.
   Returns `{ ok, reason?, diff, tirion }`. A Tirion failure reason carries the first 300 chars of
   Tirion's `error` when there is one, else its summary.
 
@@ -347,7 +363,8 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
   its merge base with `origin/<baseBranch>`. The ledger's attempts keep their own diffs. Its step
   trail has only the running attempt (entries after the last `final`, without `input` and `final`).
   It also shows the Trust Score (section 11); `handover` sets the label `trust:<level>` after
-  removing other trust labels and stores `trustScore` in the ledger entry.
+  removing other trust labels and stores `trustScore`, `trustLevel`, `trustReasons` and the pull
+  request's diff (`prDiff`) in the ledger entry. The attempt stores Tirion's `modelSteps`.
 - The receipt (`workflow/receipt.ts`) keeps the hidden marker and lists: rule key and name, file,
   each issue line and message, attempt number, test summary, gate status linking to
   `https://sonarcloud.io/summary/new_code?id=<projectKey>&pullRequest=<n>`, number of new issues,
@@ -393,6 +410,8 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
   - `node src/cli.ts status` — print ledger summary.
   - `node src/cli.ts dashboard [--port 4321] [--export <name.html>]` — the live dashboard (section 13).
   - `node src/cli.ts decide <pr> merged|rejected` — record a human decision in Shift Memory.
+  - `node src/cli.ts rescore` — recompute the Trust Scores in the local ledger (section 11). Not next
+    to a `run` or `once`, which write the ledger too.
 - `package.json` scripts: `start` (`node src/cli.ts run`), `once`, `scout`, `status`,
   `test` (`vitest run`), `coverage` (`vitest run --coverage`), `typecheck` (`tsc --noEmit`).
 
@@ -462,13 +481,16 @@ The `item_ready` alert has inline buttons: `✅ Approve & merge` (callback `m:<p
 ### 10.2.1 Two-way bot (`integrations/telegramBot.ts`)
 `run`, `once` and `bot` long-poll `getUpdates` (`timeout` 30 s, `allowed_updates` message and
 callback_query) until the command ends. The next offset is saved atomically to
-`state/telegram.json` before an update is handled, so nothing is handled twice. A failing poll logs
+`state/telegram.json` before an update is handled, so nothing is handled twice. The file is read
+once, when polling starts; a corrupt or unreadable one logs `bot_offset_reset` (warn) and polling
+starts from 0. A failing poll logs
 `bot_poll_failed` (warn) and waits 5 s, doubling to 60 s; it never stops the crew.
 
 Only updates from the chat `TELEGRAM_OWNER_CHAT_ID` are handled; others log `bot_ignored` and get
 no reply. Every handled command and button logs `bot_command`. The token is never logged.
 
-- Approve: the pull request is in the ledger and open, and there is at least one check run on its
+- Approve: the pull request is in the ledger and open, the entry's status is `ready` (else the answer
+  is `Pull request N is not ready (status: X)`), and there is at least one check run on its
   head commit and all of them are `completed` with `success`, `neutral` or `skipped`; else the
   answer is `checks are not green yet`. Then squash-merge that head commit, set the entry `merged`,
   record the decision (`merged`, by `owner`), add `✅ merged` to the message and delete the branch.
@@ -496,20 +518,49 @@ no reply. Every handled command and button logs `bot_command`. The token is neve
 
 ## 11. Trust Score (`agents/trust.ts`)
 
-A pure `trustScore(signals)` returns `{ score, level, reasons[] }`: 0–100, saying how much checking
-a pull request needs. Each signal gives one reason, also when it scores 0.
+A pure `trustScore(signals, policy)` returns `{ score, level, reasons[], requiredChecks }`: 0–100,
+saying how much checking a pull request needs.
 
-| signal | points |
-|--------|--------|
-| tests passed | 25, else 0 |
-| quality gate `OK` with 0 new issues | 25, else 0 |
-| the changed file is under `policy.testedPaths` | 15, else 0 |
-| size of the whole pull request (added + removed) | ≤ 10 lines: 15; ≤ 40: 8; else or unknown: 0 |
-| attempt | first: 10; second: 5; later: 0 |
-| rule track record | rejected by a human before: 0; ≥ 1 earlier success: 10; else (unknown): 5 |
+**Required checks** give no points: tests passed, quality gate `OK`, and 0 new issues. If one fails,
+the score is 0, the level `low`, and each failed check is a reason.
+
+The points come from what varies between pull requests. Each factor gives one reason ending in its
+points, e.g. `Rule risk: medium, Number.isNaN does not coerce like isNaN (+10)`.
+
+| factor | points | rule |
+|--------|--------|------|
+| behaviour risk of the rule (`policy.ruleRisk`) | 0–20 | low 20, medium 10, high 0; not in the map: medium |
+| track record | 0–20 | `round(20 * (successes + 1) / (successes + failures + 2))`; 0 if a human ever rejected the rule |
+| size of the whole pull request (added + removed) | 0–20 | `round(20 * exp(-lines / 25))`; unknown: 8 |
+| attempt | 0–15 | first 15, second 7, later 0 |
+| code path | 0–15 | under `policy.lowRiskPaths`: 15, else (production code) 5 |
+| Tirion effort (model steps of the attempt) | 0–10 | ≤ 3: 10; ≤ 6: 6; more: 2; unknown: 6 |
 
 Level: `high` ≥ 80, `medium` ≥ 60, else `low`. The receipt shows
-`**Trust Score: 90/100 (high)**` and one bullet per reason.
+`**Trust Score: 90/100 (high)**`, one bullet per reason and a `Required checks:` line.
+
+Risk of each allowed rule in the shipped config:
+
+| rule | risk | why |
+|------|------|-----|
+| `javascript:S7778` | low | joining consecutive calls keeps their order and arguments |
+| `javascript:S6666` | low | spread passes the same arguments as `apply` |
+| `javascript:S7765` | low | `includes()` asks the same question as an `indexOf()` comparison |
+| `javascript:S7781` | low | `replaceAll()` does what a global `replace()` did |
+| `javascript:S6535` | low | a useless escape does not change the string |
+| `javascript:S6557` | low | `startsWith()`/`endsWith()` replace an equivalent comparison |
+| `javascript:S7780` | low | `String.raw` spells the same characters |
+| `javascript:S3504` | medium | `let` and `const` change hoisting and closures |
+| `javascript:S7773` | medium | `Number.isNaN` does not coerce like `isNaN` |
+| `javascript:S6582` | medium | `a?.b` differs from `a && a.b` on falsy values |
+| `javascript:S4138` | medium | `for-of` treats array-likes and holes differently |
+
+`rescore` (`agents/rescore.ts`) scores every ledger entry with a pull request again from stored data
+and writes score, level and reasons to the local ledger only. It never calls GitHub (labels and
+receipt comments keep the old score) and its output says so. The size is `prDiff`, else the sum of
+the committed attempts' diffs (unknown when one has none). The rule track record is the one Shift
+Memory has now. `ready`, `merged` and `rejected` entries passed the required checks; any other entry
+with a pull request scores 0.
 
 ## 12. Shift Memory (`state/memory.ts`)
 
@@ -557,17 +608,22 @@ with `node:http` and one self-contained page (inline CSS and JS, nothing loaded 
   paused, stopped, ended), `heartbeat` (interval, last, alive), `counters` (Tirion calls and PRs
   with their budgets), `statusCounts`, `current` (the item in progress and its step), `items`,
   `events` (the last 60, newest first, with their level, leaving out `heartbeat`, `checkpoint`,
-  `step` and triage `skipped`; `triage_done` has the counts), `nextUp` (the next 3 unfinished items
+  `step` and triage `skipped`; `triage_done` has the counts), `skippedLines` (corrupt run-log lines,
+  shown above the timeline), `nextUp` (the next 3 unfinished items
   of the `next` list in the last `triage_done`, else the ledger's queued ones), `heartbeats`,
   `restarts` (`restart_detected`, `resume`, `shift_resumed`) and `memory` (successes, failures and
   rejections per rule, for the allowed rules with a record and the rules in the ledger).
 - Events are read with `readEvents` since the shift in `state/shift.json` started; without one, as
-  for the report. Hours unattended end at `shift_end`, and never pass the planned end.
+  for the report. Hours unattended end at `shift_end`, and never pass the planned end or the present
+  (a log with a clock that runs ahead adds no hours).
+- An item belongs to this shift when its pull request became ready (`item_ready`) at or after the
+  shift's start. Items carry `thisShift` and the stored `trustReasons`.
 - For the charts, computed from all events of the shift: `readySeries` (time, cumulative count, item,
   PR of each item's first `item_ready`), `activityByHour` (passed `item_ready` and failed
   `attempt_failed` per shift hour), `kpis` (ready in total and in the last hour, first-attempt pass
   rate = items whose first outcome of the shift passed, retries fixed, average Trust Score and counts
-  over the items that became ready this shift, running trends), `nextCycleAt` and `queued` from the
+  over the items that became ready this shift, and the trend data: `hoursTrend`, `firstTries` per
+  pull request and `trustScores` per pull request), `nextCycleAt` and `queued` from the
   last heartbeat (without one, `queued` is the last `cycle_done`'s queued − ready − gaveUp, and it
   is also the queued item status count), and `links` (target repository, SonarQube project). `shift` also has `until` and
   `plannedHours`; `heartbeat` has `longestGapMinutes`; `current` has the rule name, step start time
@@ -577,12 +633,17 @@ with `node:http` and one self-contained page (inline CSS and JS, nothing loaded 
   colours in fixed order `#257de0`, `#f47230`, `#00b894`, `#f2a600`, `#ee7fac`; state colours good
   `#12b76a`, warning `#f79009`, critical `#f04438`, always with a label.
 - Sidebar with section links (active one highlighted), shift card and repository links; top bar with
-  status pill, last update and heartbeat dot; four KPI cards with trend lines; line chart of ready PRs
+  status pill, last update and heartbeat dot; four KPI cards, each with a captioned trend (cumulative
+  PRs and cumulative hours over shift time, one first-try mark per PR, one Trust Score bar per PR;
+  `not enough data yet` below 2 points); line chart of ready PRs
   (restart markers, crosshair tooltip) beside the current item's 6-step stepper; stacked bars of
-  attempts per hour beside budget meters and the item status bar; PR table (filter chips, highest
-  trust first, sticky header, scrolls after 8 rows); heartbeat strip and restarts beside Shift
+  attempts per hour beside budget meters and the item status bar; PR table (This shift / All time
+  toggle, this shift by default; filter chips; newest PR first, `PR #` and `Trust` headers sort with
+  `aria-sort`; a Trust pill with stored reasons opens a popover listing them; sticky header, scrolls after 8 rows); heartbeat strip and restarts beside Shift
   Memory; timeline (newest first, scrolls). Every chart has an `aria-label` and a "Table" toggle
-  (the KPI trend lines list their numbers in the `aria-label`).
+  (the KPI trends list their numbers in the `aria-label`).
+- Numbers are labelled with their scope: KPI cards and trust mix `this shift`, budgets `tonight`,
+  item status counts `all time`.
 - Hand-written inline SVG and vanilla JS. Two-column rows collapse under 1100px; the sidebar becomes
   a top bar under 800px. The page scrolls vertically.
 - The page polls every 5 s. The heartbeat dot is red when the last heartbeat is older than twice

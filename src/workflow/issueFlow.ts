@@ -21,8 +21,13 @@ import {
   type Published,
   type TestResult,
 } from "../agents/gatekeeper.ts";
-import { isUnder } from "../agents/triage.ts";
-import { TRUST_LEVELS, trustLabel, trustScore, type TrustScore } from "../agents/trust.ts";
+import {
+  TRUST_LEVELS,
+  trustLabel,
+  trustScore,
+  type TrustPolicy,
+  type TrustScore,
+} from "../agents/trust.ts";
 import type { Config } from "../config.ts";
 import { appendDrillLine, holdDrill, type Drills } from "../drills.ts";
 import type { GitHubClient } from "../integrations/github.ts";
@@ -87,7 +92,7 @@ export interface FlowDeps {
   changedHunk: (dir: string, file: string) => Promise<{ before: string; after: string } | undefined>;
   /** Must not throw: see `guardMemory`. */
   memory: ShiftMemory;
-  testedPaths: string[];
+  trustPolicy: TrustPolicy;
   sonarProjectKey: string;
   /** Tirion's cost is only an estimate under a subscription. */
   subscription: boolean;
@@ -123,6 +128,7 @@ interface FlowState extends StepResult {
   diff?: DiffStats;
   prDiff?: DiffStats;
   costUsd?: number;
+  modelSteps?: number;
   commit?: string;
   testSummary?: string;
   gateStatus?: string;
@@ -224,7 +230,7 @@ const fixStep: StepFn = async (state, context) => {
   deps.log({ ...event, data, message });
   if (couldNotRun(result)) throw unavailable(deps, failureText(result.tirion));
   deps.tirionRan?.();
-  const next = { ...state, diff: result.diff, costUsd };
+  const next = { ...state, diff: result.diff, costUsd, modelSteps: result.tirion.modelSteps };
   if (result.ok) {
     if (!deps.drills?.gateFail || state.n !== 1) return next;
     return { ...next, diff: injectGateFailure(context, worktree.dir, result.diff) };
@@ -268,15 +274,18 @@ const gateStep: StepFn = async (state, context) => {
 
 async function scoreTrust(state: FlowState, { item, deps }: Context): Promise<TrustScore> {
   const { prDiff } = state;
-  return trustScore({
+  const signals = {
     testsPassed: state.testSummary === "tests passed",
     gateOk: state.gateStatus === "OK",
     newIssues: state.newIssues ?? 0,
-    covered: deps.testedPaths.some((path) => isUnder(item.file, path)),
+    rule: item.rule,
+    file: item.file,
     changedLines: prDiff && prDiff.added + prDiff.removed,
     attempt: state.n,
-    rule: await deps.memory.ruleStats(item.rule),
-  });
+    stats: await deps.memory.ruleStats(item.rule),
+    modelSteps: state.modelSteps,
+  };
+  return trustScore(signals, deps.trustPolicy);
 }
 
 async function labelPullRequest(
@@ -365,11 +374,14 @@ const handover: StepFn = async (state, context) => {
     feedback: state.feedback,
     commit: state.commit,
     tirionCostUsd: state.costUsd,
+    modelSteps: state.modelSteps,
     diff: state.diff,
   });
   if (trust) {
     setStatus(deps.ledger, item.id, "ready");
-    entryOf(context).trustScore = trust.score;
+    const { score, level, reasons } = trust;
+    const scored = { trustScore: score, trustLevel: level, trustReasons: reasons };
+    Object.assign(entryOf(context), scored, { prDiff: state.prDiff });
   }
   deps.save();
   if (state.failed) logAttemptFailed(state, context);

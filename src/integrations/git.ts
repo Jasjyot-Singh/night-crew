@@ -136,6 +136,35 @@ export async function mergeBase(dir: string, ref: string): Promise<string> {
   return (await git(dir, ["merge-base", ref, "HEAD"])).trim();
 }
 
+/** Lines of the old side of a diff, both ends included. */
+export interface LineRange {
+  start: number;
+  end: number;
+}
+
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/;
+
+/** The old-side ranges of a diff's hunk headers; a pure insertion is the line it follows. */
+export function parseHunkRanges(diff: string): LineRange[] {
+  return diff.split("\n").flatMap((line) => {
+    const match = HUNK_HEADER.exec(line);
+    if (!match) return [];
+    const start = Number(match[1]);
+    const count = Number(match[2] ?? 1);
+    return [{ start, end: start + Math.max(0, count - 1) }];
+  });
+}
+
+/** Which lines of `file`, as it was at `baseRef`, have changed since. */
+export async function changedRanges(
+  dir: string,
+  baseRef: string,
+  file: string,
+): Promise<LineRange[]> {
+  const args = ["diff", "--no-color", "--no-ext-diff", "-U0", baseRef, "--", file];
+  return parseHunkRanges(await git(dir, args));
+}
+
 const MAX_HUNK_LINES = 30;
 
 /** The first changed hunk of `file` against `baseRef`, each side at most 30 lines. */

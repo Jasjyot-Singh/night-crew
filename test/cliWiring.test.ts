@@ -19,6 +19,7 @@ const fakes = vi.hoisted(() => ({
     diffStats: vi.fn(async () => ({ files: ["lib/a.js"], added: 1, removed: 1 })),
     mergeBase: vi.fn(async () => "merge-base"),
     changedHunk: vi.fn(async () => ({ before: "var a;", after: "let a;" })),
+    changedRanges: vi.fn(async () => []),
   },
   fix: vi.fn(),
   publish: vi.fn(),
@@ -203,6 +204,18 @@ describe("report, notify-test and decide", () => {
   });
 });
 
+describe("rescore", () => {
+  it("rewrites the scores in the local ledger without calling GitHub", async () => {
+    writeState();
+    await main(["rescore"]);
+    const saved = JSON.parse(readFileSync(join("state", "ledger.json"), "utf8"));
+    expect(saved.entries[item.id].trustScore).toEqual(expect.any(Number));
+    expect(saved.entries[item.id].trustReasons).toHaveLength(6);
+    expect(output()).toContain("GitHub was not called");
+    expect(fetchFake).not.toHaveBeenCalled();
+  });
+});
+
 describe("bot", () => {
   it("does not start without Telegram", async () => {
     await main(["bot"]);
@@ -240,7 +253,10 @@ async function exerciseFlow(flow: FlowDeps): Promise<void> {
 
 describe("once and run", () => {
   it("runs one cycle with the flow wired to its integrations", async () => {
-    fakes.fix.mockImplementation(async ({ deps }: Parameters<typeof fix>[0]) => deps.runTirion("prompt", "wt"));
+    fakes.fix.mockImplementation(async ({ deps }: Parameters<typeof fix>[0]) => {
+      await deps.changedRanges("wt", "lib/a.js");
+      return deps.runTirion("prompt", "wt");
+    });
     fakes.runItem.mockImplementation(async (_: unknown, flow: FlowDeps) => {
       await exerciseFlow(flow);
       return { status: "ready" };
@@ -251,6 +267,7 @@ describe("once and run", () => {
     expect(fakes.runItem).toHaveBeenCalledOnce();
     expect(fakes.runTirion).toHaveBeenCalledWith(expect.objectContaining({ prompt: "prompt", cwd: "wt" }));
     expect(fakes.git.changedHunk).toHaveBeenCalledWith("wt", "merge-base", "lib/a.js");
+    expect(fakes.git.changedRanges).toHaveBeenCalledWith("wt", "merge-base", "lib/a.js");
     expect(fakes.git.mergeBase).toHaveBeenCalledWith("wt", "origin/main");
     expect(fakes.publish).toHaveBeenCalledOnce();
     expect(fakes.awaitGate).toHaveBeenCalledOnce();

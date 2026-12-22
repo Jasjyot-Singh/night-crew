@@ -25,7 +25,7 @@ export interface ReceiptInput {
 function trustLines({ trust }: ReceiptInput): string[] {
   if (!trust) return [];
   const head = `**Trust Score: ${trust.score}/100 (${trust.level})**`;
-  return [head, ...trust.reasons.map((reason) => `- ${reason}`), ""];
+  return [head, ...trust.reasons.map((reason) => `- ${reason}`), "", trust.requiredChecks, ""];
 }
 
 /** The entries of the running attempt: what follows the last attempt's `final`. */

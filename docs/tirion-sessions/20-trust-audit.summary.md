@@ -1,0 +1,1 @@
+I reran both checks on their own and both passed with exit code 0: the typecheck reported no errors, and all 479 tests in 35 files passed, with line coverage at 97.7%. The test run was outside the sandbox, as before. My summary above stands.

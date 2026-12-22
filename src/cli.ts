@@ -3,6 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fix } from "./agents/fixer.ts";
 import { publishReport } from "./agents/reporter.ts";
+import { rescore } from "./agents/rescore.ts";
 import { awaitGate, publish, runTests } from "./agents/gatekeeper.ts";
 import { countByRule, groupIssues, scout } from "./agents/scout.ts";
 import { adviseFrom, triage, type TriageInput, type TriageResult } from "./agents/triage.ts";
@@ -55,7 +56,7 @@ const EXPORT_DIR = "exports";
 const EXPORT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.html$/;
 const USAGE =
   "Usage: node src/cli.ts once [--limit N] [--item <id>] | run [--hours H] [--new] | scout | " +
-  "status | report [--since ISO] [--send] | notify-test | decide <pr> merged|rejected | bot | " +
+  "status | report [--since ISO] [--send] | notify-test | decide <pr> merged|rejected | rescore | bot | " +
   "dashboard [--port 4321] [--export <name.html>]";
 const COMMANDS = [
   "once",
@@ -65,6 +66,7 @@ const COMMANDS = [
   "report",
   "notify-test",
   "decide",
+  "rescore",
   "bot",
   "dashboard",
 ] as const;
@@ -307,6 +309,9 @@ function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
     getRule: sonar.getRule,
     runTirion: (prompt: string, cwd: string) => runTirion({ ...tirion, prompt, cwd }),
     diffStats: git.diffStats,
+    // Against where the branch left the base, whose line numbers SonarQube reported.
+    changedRanges: async (dir: string, file: string) =>
+      git.changedRanges(dir, await git.mergeBase(dir, baseRef), file),
     resetHard: git.resetHard,
     policy,
     testCommand: target.testCommand,
@@ -342,7 +347,7 @@ function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
     changedHunk: async (dir, file) =>
       git.changedHunk(dir, await git.mergeBase(dir, baseRef), file),
     memory,
-    testedPaths: policy.testedPaths,
+    trustPolicy: policy,
     sonarProjectKey: config.sonar.projectKey,
     subscription: isSubscription(tirion.env),
     drain: stopper.signal,
@@ -416,6 +421,17 @@ export async function decide(
   const { rule, file } = entry;
   await memory.recordDecision({ rule, file, pr, decision, by: "cli" });
   return `Recorded: pull request ${pr} (${rule} in ${file}) ${decision}`;
+}
+
+/** Recomputes the stored Trust Scores; only the local ledger is written. */
+async function rescoreLedger(): Promise<void> {
+  const { policy } = loadConfig();
+  const ledger = loadLedger();
+  // Not guarded: scores must not be overwritten as if nothing were remembered.
+  const memory = await startShiftMemory(createLogger());
+  const summary = await rescore({ ledger, memory, policy });
+  saveLedger(ledger);
+  console.log(summary);
 }
 
 interface BotContext {
@@ -553,6 +569,8 @@ export async function main(argv: string[]): Promise<void> {
   } else if (args.command === "decide") {
     // Not guarded: a decision that could not be saved must be reported.
     console.log(await decide(args, loadLedger(), await startShiftMemory(createLogger())));
+  } else if (args.command === "rescore") {
+    await rescoreLedger();
   } else if (args.command === "bot") {
     await bot();
   } else if (args.command === "dashboard") {

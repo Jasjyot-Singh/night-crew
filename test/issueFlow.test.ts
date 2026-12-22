@@ -4,7 +4,15 @@ import { fix, type FixDeps } from "../src/agents/fixer.ts";
 import { TirionStartError } from "../src/integrations/tirion.ts";
 import { guardMemory } from "../src/state/memory.ts";
 import { runItem, type FlowDeps } from "../src/workflow/issueFlow.ts";
-import { fakeFlowDeps, passingGate, policy, rule, tirionResult, workItem } from "./flowFakes.ts";
+import {
+  changedRanges,
+  fakeFlowDeps,
+  passingGate,
+  policy,
+  rule,
+  tirionResult,
+  workItem,
+} from "./flowFakes.ts";
 import { useTempCwd } from "./helpers.ts";
 
 const temp = useTempCwd();
@@ -45,11 +53,17 @@ describe("runItem", () => {
     expect(events(deps)).toContainEqual(
       expect.objectContaining({ event: "tirion_done", message: usage }),
     );
-    expect(deps.github.addLabels).toHaveBeenCalledWith(7, ["night-crew", "trust:high"]);
+    expect(deps.github.addLabels).toHaveBeenCalledWith(7, ["night-crew", "trust:medium"]);
     expect(deps.github.removeLabel).toHaveBeenCalledWith(7, "trust:low");
-    expect(deps.github.removeLabel).toHaveBeenCalledWith(7, "trust:medium");
-    expect(body).toContain("**Trust Score: 95/100 (high)**\n- Tests passed (+25)");
-    expect(deps.ledger.entries[item.id].trustScore).toBe(95);
+    expect(deps.github.removeLabel).toHaveBeenCalledWith(7, "trust:high");
+    expect(body).toContain("**Trust Score: 64/100 (medium)**\n- Rule risk: medium, ");
+    expect(body).toContain("Required checks: ✅ tests passed · ✅ quality gate OK · ✅ 0 new issues");
+    expect(deps.ledger.entries[item.id]).toMatchObject({
+      trustScore: 64,
+      trustLevel: "medium",
+      prDiff: { added: 1, removed: 1 },
+    });
+    expect(deps.ledger.entries[item.id].trustReasons).toHaveLength(6);
     expect(deps.memory.outcomes).toEqual([
       expect.objectContaining({ outcome: "passed", attempt: 1, pr: 7 }),
     ]);
@@ -81,6 +95,7 @@ describe("runItem", () => {
         return tirionResult();
       },
       diffStats: async () => ({ files: [item.file], added: 1, removed: 1 }),
+      changedRanges,
       resetHard: async () => {},
       policy,
       testCommand: "npm test",

@@ -41,7 +41,23 @@
     "maxIssuesPerItem": 10,
     "maxFilesChanged": 1,
     "maxChangedLines": 80,
-    "recentChangeHours": 24
+    "recentChangeHours": 24,
+    "ruleRisk": {
+      "javascript:S7778": "low",
+      "javascript:S6666": "low",
+      "javascript:S7765": "low",
+      "javascript:S7781": "low",
+      "javascript:S6535": "low",
+      "javascript:S6557": "low",
+      "javascript:S7780": "low",
+      "javascript:S3504": "medium",
+      "javascript:S7773": "medium",
+      "javascript:S6582": "medium",
+      "javascript:S4138": "medium"
+    },
+    "lowRiskPaths": [
+      "examples/"
+    ]
   },
   "budgets": {
     "tirionCallsPerNight": 40,

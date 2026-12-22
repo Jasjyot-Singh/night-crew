@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { RuleRisk } from "./types.ts";
 
 type Check<T> = (value: unknown, name: string) => T;
 type Shape = Record<string, Check<unknown>>;
@@ -69,6 +70,19 @@ const textRecord = check(
 const optionalTextRecord: Check<Record<string, string>> = (value, name) =>
   value === undefined ? {} : textRecord(value, name);
 
+const RISKS: ReadonlySet<unknown> = new Set<RuleRisk>(["low", "medium", "high"]);
+const riskRecord = check(
+  'an object with "low", "medium" or "high" values',
+  (v): v is Record<string, RuleRisk> =>
+    isRecord(v) && Object.values(v).every((entry) => RISKS.has(entry)),
+);
+const ruleRisk: Check<Record<string, RuleRisk>> = (value, name) =>
+  value === undefined ? {} : riskRecord(value, name);
+
+const DEFAULT_LOW_RISK_PATHS = ["examples/"];
+const lowRiskPaths: Check<string[]> = (value, name) =>
+  value === undefined ? [...DEFAULT_LOW_RISK_PATHS] : textList(value, name);
+
 const configShape = section({
   target: section({
     repo: repoName,
@@ -88,6 +102,8 @@ const configShape = section({
     maxFilesChanged: count,
     maxChangedLines: count,
     recentChangeHours: nonNegative,
+    ruleRisk,
+    lowRiskPaths,
   }),
   budgets: section({ tirionCallsPerNight: count, prsPerNight: count, maxAttempts: count }),
   loop: section({

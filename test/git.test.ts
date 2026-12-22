@@ -138,6 +138,33 @@ describe("git helpers", { timeout: 30_000 }, () => {
     expect(await git.recentlyChanged(local, "a.js", 0)).toBe(false);
   });
 
+  it("finds the old lines of several hunks, a pure insertion among them", async () => {
+    const { dir, baseSha } = await worktree();
+    const lines = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`);
+    writeFileSync(join(dir, "long.js"), `${lines.join("\n")}\n`);
+    const base = await git.commitAll(dir, "long");
+    lines.splice(19, 3, "changed");
+    lines.splice(12, 0, "inserted");
+    lines[1] = "changed";
+    writeFileSync(join(dir, "long.js"), `${lines.join("\n")}\n`);
+    expect(await git.changedRanges(dir, base ?? baseSha, "long.js")).toEqual([
+      { start: 2, end: 2 },
+      { start: 12, end: 12 },
+      { start: 20, end: 22 },
+    ]);
+    expect(await git.changedRanges(dir, "HEAD", "a.js")).toEqual([]);
+  });
+
+  it.each<[string, git.LineRange[]]>([
+    ["", []],
+    ["not a diff\n@@ broken @@\n@@ -x,1 +1 @@", []],
+    ["@@ -12,0 +13,2 @@ context", [{ start: 12, end: 12 }]],
+    ["@@ -0,0 +1 @@", [{ start: 0, end: 0 }]],
+    ["@@ -5 +5 @@\n-@@ -9 +9 @@\n@@ -7,4 +7,0 @@", [{ start: 5, end: 5 }, { start: 7, end: 10 }]],
+  ])("parses the hunk headers of %j", (diff, ranges) => {
+    expect(git.parseHunkRanges(diff)).toEqual(ranges);
+  });
+
   it("reports the failing command", async () => {
     await expect(git.resetHard(local, "no-such-ref")).rejects.toThrow(
       "git reset --hard no-such-ref failed",

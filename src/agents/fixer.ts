@@ -1,4 +1,5 @@
 import type { PolicyConfig } from "../config.ts";
+import type { LineRange } from "../integrations/git.ts";
 import type { SonarClient, SonarRule } from "../integrations/sonar.ts";
 import type { TirionResult } from "../integrations/tirion.ts";
 import type { ExampleInput, ShiftMemory } from "../state/memory.ts";
@@ -66,10 +67,20 @@ export function buildFixPrompt(input: FixPrompt): string {
   ].join("\n");
 }
 
+/** How far from a flagged line a change still counts as touching it. */
+const LINE_SLACK = 3;
+
+function missedLines({ issues }: Pick<WorkItem, "issues">, ranges: LineRange[]): number[] {
+  const touched = (line: number): boolean =>
+    ranges.some(({ start, end }) => line >= start - LINE_SLACK && line <= end + LINE_SLACK);
+  return issues.flatMap(({ line }) => (line === undefined || touched(line) ? [] : [line]));
+}
+
 export function checkDiff(
   diff: DiffStats,
-  item: Pick<WorkItem, "file">,
+  item: Pick<WorkItem, "file" | "issues">,
   policy: Pick<PolicyConfig, "maxChangedLines">,
+  ranges: LineRange[],
 ): { ok: boolean; reason?: string } {
   if (diff.files.length === 0) return { ok: false, reason: "no change made" };
   const outside = diff.files.filter((file) => file !== item.file);
@@ -79,6 +90,10 @@ export function checkDiff(
   const lines = diff.added + diff.removed;
   if (lines > policy.maxChangedLines) {
     return { ok: false, reason: `diff too large (${lines} lines)` };
+  }
+  const missed = missedLines(item, ranges);
+  if (missed.length > 0) {
+    return { ok: false, reason: `change does not touch flagged line(s): ${missed.join(", ")}` };
   }
   return { ok: true };
 }
@@ -94,6 +109,8 @@ export interface FixDeps {
   getRule: SonarClient["getRule"];
   runTirion: (prompt: string, cwd: string) => Promise<TirionResult>;
   diffStats: (dir: string, baseRef: string) => Promise<DiffStats>;
+  /** The lines of `file` changed since the branch left its base. */
+  changedRanges: (dir: string, file: string) => Promise<LineRange[]>;
   resetHard: (dir: string, ref: string) => Promise<void>;
   policy: Pick<PolicyConfig, "maxChangedLines">;
   testCommand: string;
@@ -125,7 +142,7 @@ export async function fix(input: FixInput & { deps: FixDeps }): Promise<FixResul
   const diff = await deps.diffStats(worktree.dir, worktree.baseSha);
   // A run that failed may have left half a change behind.
   const verdict = tirion.ok
-    ? checkDiff(diff, item, deps.policy)
+    ? checkDiff(diff, item, deps.policy, await deps.changedRanges(worktree.dir, item.file))
     : { ok: false, reason: `Tirion failed (exit ${tirion.exitCode}): ${failureText(tirion)}` };
   if (!verdict.ok) await deps.resetHard(worktree.dir, worktree.baseSha);
   return { ...verdict, diff, tirion };

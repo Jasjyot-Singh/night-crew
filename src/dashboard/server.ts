@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { defaultSince, readEvents } from "../agents/reporter.ts";
+import { defaultSince, readRunLog, type RunLog } from "../agents/reporter.ts";
 import type { Config } from "../config.ts";
 import { pauseFile } from "../integrations/telegramBot.ts";
 import { loadLedger, writeTextAtomic, type Ledger } from "../state/ledger.ts";
@@ -74,13 +74,13 @@ export function createStateReader(options: SourceOptions): ReadState {
   const emptyLedger: Ledger = { entries: {}, counters: { tirionCalls: 0, prsOpened: 0, night: "" } };
   const readLedger = lastGood("ledger", emptyLedger, () => loadLedger(within(stateDir, "ledger.json")), warn);
   const readShift = lastGood("shift", undefined, () => loadShift(within(stateDir, "shift.json")), warn);
-  const readLog = lastGood(
+  const readLog = lastGood<RunLog>(
     "run logs",
-    [],
+    { events: [], corrupt: 0 },
     async () => {
       const shift = await readShift();
       const since = shift ? new Date(shift.startedAt) : defaultSince(runsDir, now());
-      return readEvents(runsDir, since);
+      return readRunLog(runsDir, since);
     },
     warn,
   );
@@ -90,10 +90,12 @@ export function createStateReader(options: SourceOptions): ReadState {
     async () => memoryStats(memory, await readLedger(), config.policy.allowedRules),
     warn,
   );
-  return async () =>
-    dashboardData({
+  return async () => {
+    const { events, corrupt } = await readLog();
+    return dashboardData({
       ledger: await readLedger(),
-      events: await readLog(),
+      events,
+      skippedLines: corrupt,
       shift: await readShift(),
       memoryStats: await readMemory(),
       now: now(),
@@ -103,6 +105,7 @@ export function createStateReader(options: SourceOptions): ReadState {
       stopped: existsSync(stopFile),
       links: linksOf(config),
     });
+  };
 }
 
 export function loadPage(): string {

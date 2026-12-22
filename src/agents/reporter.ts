@@ -28,17 +28,28 @@ function parseLine(line: string): LogRecord | undefined {
   }
 }
 
-/** The events of every run file at or after `since`, oldest first. */
-export function readEvents(dir: string, since: Date): LogRecord[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
+export interface RunLog {
+  events: LogRecord[];
+  /** Lines of any run file that hold no event. */
+  corrupt: number;
+}
+
+/** The events of every run file at or after `since`, oldest first, and what had to be skipped. */
+export function readRunLog(dir: string, since: Date): RunLog {
+  if (!existsSync(dir)) return { events: [], corrupt: 0 };
+  const parsed = readdirSync(dir)
     .filter((name) => name.endsWith(".jsonl"))
     .flatMap((name) => readFileSync(join(dir, name), "utf8").split("\n"))
-    .map(parseLine)
-    .filter((record) => record !== undefined)
+    .filter((line) => line.trim() !== "")
+    .map(parseLine);
+  const records = parsed.filter((record) => record !== undefined);
+  const events = records
     .filter((record) => Date.parse(record.ts) >= since.getTime())
     .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+  return { events, corrupt: parsed.length - records.length };
 }
+
+export const readEvents = (dir: string, since: Date): LogRecord[] => readRunLog(dir, since).events;
 
 /** The earliest `shift_start` of the last 16 hours, else 16 hours ago. */
 export function defaultSince(dir: string, now: Date): Date {

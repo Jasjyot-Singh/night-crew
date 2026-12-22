@@ -56,7 +56,7 @@ describe("buildReceipt", () => {
   });
 
   it("shows the Trust Score with one bullet per reason", () => {
-    const trust = { score: 90, level: "high" as const, reasons: ["Tests passed (+25)", "Small (+15)"] };
+    const trust = { score: 90, level: "high" as const, reasons: ["Tests passed (+25)", "Small (+15)"], requiredChecks: "Required checks: all" };
     expect(buildReceipt({ ...base, trust })).toContain(
       "**Trust Score: 90/100 (high)**\n- Tests passed (+25)\n- Small (+15)\n",
     );

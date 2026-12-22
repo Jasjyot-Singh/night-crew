@@ -84,7 +84,8 @@ steps** ([drills](docs/M3-DRILLS.md)).
   attempt 2 is pushed to the same PR. Up to 3 attempts, then the crew gives up honestly and closes
   the PR.
 - **Proof-of-Work receipt and Trust Score (0–100)** on every PR: tests, gate link, new issues, diff
-  size, attempts, the step trail and Tirion's usage. A `trust:high|medium|low` label tells the
+  size, attempts, the step trail and Tirion's usage. Tests, gate and zero new issues are required;
+  the score reflects rule risk, track record, diff size, attempts, code path and Tirion's effort. A `trust:high|medium|low` label tells the
   reviewer how much checking the PR needs.
 - **Shift Memory** (`@future-agi/omega-memory`): remembers outcomes, human decisions and accepted
   fixes. It reorders the queue, skips rejected rules and gives Tirion earlier good fixes as examples.

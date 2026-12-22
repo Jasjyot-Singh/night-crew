@@ -28,6 +28,8 @@ export const policy: PolicyConfig = {
   maxFilesChanged: 1,
   maxChangedLines: 80,
   recentChangeHours: 24,
+  ruleRisk: { "javascript:S3504": "medium" },
+  lowRiskPaths: ["examples/"],
 };
 
 export const rule = {
@@ -128,6 +130,9 @@ export function fakeMemory() {
   return { ...memory, outcomes, decisions, saved: examples };
 }
 
+/** A change that touches the flagged lines of the fake work items. */
+export const changedRanges = async () => [{ start: 1, end: 3 }];
+
 /** Flow dependencies where every step succeeds. */
 export function fakeFlowDeps(dir: string) {
   return {
@@ -159,7 +164,7 @@ export function fakeFlowDeps(dir: string) {
     prDiff: vi.fn<FlowDeps["prDiff"]>(async () => ({ files: ["lib/a.js"], added: 1, removed: 1 })),
     changedHunk: vi.fn<FlowDeps["changedHunk"]>(async () => ({ before: "var a;", after: "let a;" })),
     memory: fakeMemory(),
-    testedPaths: policy.testedPaths,
+    trustPolicy: policy,
     sonarProjectKey: "me_target",
     subscription: true,
   } satisfies FlowDeps;

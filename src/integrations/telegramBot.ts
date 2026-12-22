@@ -193,6 +193,7 @@ async function checksAreGreen(deps: BotDeps, sha: string): Promise<boolean> {
 
 async function approve(press: Press): Promise<string> {
   const { deps, pr, entry, pull } = press;
+  if (entry.status !== "ready") return `Pull request ${pr} is not ready (status: ${entry.status})`;
   if (!(await checksAreGreen(deps, pull.headSha))) return "checks are not green yet";
   // The sha makes GitHub refuse the merge when a commit arrived after the checks were read.
   await deps.github.mergePullRequest(pr, pull.headSha);
@@ -255,10 +256,24 @@ export async function handleUpdate(deps: BotDeps, update: Update): Promise<void>
   else await handleText(deps, message?.text ?? "");
 }
 
-export function loadOffset(stateDir: string): number {
+function readOffset(file: string): number {
+  const { offset } = JSON.parse(readFileSync(file, "utf8")) as { offset?: unknown };
+  if (typeof offset !== "number" || !Number.isSafeInteger(offset)) {
+    throw new TypeError("the offset file holds no offset");
+  }
+  return offset;
+}
+
+/** The next update to ask for; 0 when there is no offset file or it cannot be used. */
+export function loadOffset(stateDir: string, log: Log): number {
   const file = offsetFile(stateDir);
   if (!existsSync(file)) return 0;
-  return (JSON.parse(readFileSync(file, "utf8")) as { offset?: number }).offset ?? 0;
+  try {
+    return readOffset(file);
+  } catch (error) {
+    log({ agent: "bot", event: "bot_offset_reset", level: "warn", data: { error: messageOf(error) } });
+    return 0;
+  }
 }
 
 /** Waits, or returns early once `signal` is aborted. */
@@ -270,17 +285,26 @@ async function pause(ms: number, signal: AbortSignal): Promise<void> {
   }
 }
 
-async function handleAll(deps: BotDeps, updates: Update[], signal: AbortSignal): Promise<void> {
+/** Handles the updates and returns the offset to ask for next. */
+async function handleAll(
+  deps: BotDeps,
+  updates: Update[],
+  offset: number,
+  signal: AbortSignal,
+): Promise<number> {
+  let next = offset;
   for (const update of updates) {
-    if (signal.aborted) return;
+    if (signal.aborted) return next;
+    next = update.update_id + 1;
     // Saved first: an action is never repeated, even when the process dies in the middle of it.
-    writeJsonAtomic(offsetFile(deps.stateDir), { offset: update.update_id + 1 });
+    writeJsonAtomic(offsetFile(deps.stateDir), { offset: next });
     try {
       await handleUpdate(deps, update);
     } catch (error) {
       logFailure(deps, "bot_failed", error);
     }
   }
+  return next;
 }
 
 /** Long-polls until `signal` is aborted; a failure backs off and never escapes. */
@@ -290,11 +314,13 @@ export async function runBot(
   sleep: (ms: number, signal: AbortSignal) => Promise<void> = pause,
 ): Promise<void> {
   let backoff = FIRST_BACKOFF_MS;
+  // Read once: this is the only poller, so a broken file is reported once.
+  let offset = loadOffset(deps.stateDir, deps.log);
   while (!signal.aborted) {
     try {
-      const updates = await deps.phone.getUpdates(loadOffset(deps.stateDir), signal);
+      const updates = await deps.phone.getUpdates(offset, signal);
       backoff = FIRST_BACKOFF_MS;
-      await handleAll(deps, updates, signal);
+      offset = await handleAll(deps, updates, offset, signal);
     } catch (error) {
       if (signal.aborted) return;
       logFailure(deps, "bot_poll_failed", error, { retryInSec: backoff / 1000 });

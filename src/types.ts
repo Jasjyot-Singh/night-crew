@@ -51,8 +51,15 @@ export interface Attempt {
   feedback?: string;
   commit?: string;
   tirionCostUsd?: number;
+  /** Model steps of the Tirion run, when it reported them. */
+  modelSteps?: number;
   diff?: DiffStats;
 }
+
+export type TrustLevel = "high" | "medium" | "low";
+
+/** How likely a fix of a rule is to change behaviour. */
+export type RuleRisk = "low" | "medium" | "high";
 
 export interface LedgerEntry {
   id: string;
@@ -67,6 +74,10 @@ export interface LedgerEntry {
   reason?: string;
   /** The Trust Score of the pull request, once it is ready. */
   trustScore?: number;
+  trustLevel?: TrustLevel;
+  trustReasons?: string[];
+  /** The whole pull request against its base branch. */
+  prDiff?: DiffStats;
   updatedAt: string;
 }
 

@@ -53,6 +53,11 @@ describe("parseCli", () => {
     },
   );
 
+  it("reads the rescore command", () => {
+    expect(parseCli(["rescore"])).toMatchObject({ command: "rescore" });
+    expect(() => parseCli(["rescore", "7"])).toThrow("Usage");
+  });
+
   it("reads a decision", () => {
     expect(parseCli(["decide", "7", "rejected"])).toMatchObject({
       command: "decide",

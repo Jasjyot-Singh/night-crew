@@ -23,6 +23,8 @@ export interface DashboardInput {
   ledger: Ledger;
   /** Oldest first, as `readEvents` returns them. */
   events: LogRecord[];
+  /** Corrupt log lines that were left out of `events`. */
+  skippedLines?: number;
   shift: Shift | undefined;
   memoryStats: RuleMemory[];
   now: Date;
@@ -51,6 +53,9 @@ export interface DashboardItem {
   attempts: number;
   trustScore: number | null;
   trustLevel: TrustLevel | null;
+  trustReasons: string[];
+  /** The pull request became ready in the current shift. */
+  thisShift: boolean;
   pr: number | null;
   prUrl: string | null;
   lastReason: string | null;
@@ -111,7 +116,8 @@ function shiftClock(events: LogRecord[], shift: Shift | undefined, now: Date) {
   const finished = last?.event === "shift_end" ? Date.parse(last.ts) : undefined;
   const planned = shift ? Date.parse(shift.endsAt) : Infinity;
   return {
-    until: finished ?? Math.min(now.getTime(), planned),
+    // A clock that runs ahead must not add hours that have not passed.
+    until: Math.min(finished ?? now.getTime(), now.getTime(), planned),
     ended: finished !== undefined || now.getTime() >= planned,
   };
 }
@@ -173,9 +179,10 @@ function gateOf(status: ItemStatus, lastReason: string | null): DashboardItem["g
   return lastReason?.startsWith("quality gate") ? "ERROR" : null;
 }
 
-function itemData(entry: LedgerEntry): DashboardItem {
-  const { id, rule, file, status, attempts, trustScore, pr, prUrl, reason } = entry;
+function itemData(entry: LedgerEntry, readyThisShift: ReadonlySet<string>): DashboardItem {
+  const { id, rule, file, status, attempts, pr, prUrl, reason } = entry;
   const lastReason = reason ?? attempts.findLast((a) => a.reason)?.reason ?? null;
+  const score = entry.trustScore ?? null;
   return {
     id,
     rule,
@@ -184,8 +191,10 @@ function itemData(entry: LedgerEntry): DashboardItem {
     status,
     gate: gateOf(status, lastReason),
     attempts: attempts.length,
-    trustScore: trustScore ?? null,
-    trustLevel: trustScore === undefined ? null : levelOf(trustScore),
+    trustScore: score,
+    trustLevel: score === null ? null : (entry.trustLevel ?? levelOf(score)),
+    trustReasons: entry.trustReasons ?? [],
+    thisShift: readyThisShift.has(id),
     pr: pr ?? null,
     prUrl: prUrl ?? null,
     lastReason,
@@ -265,31 +274,50 @@ function firstOutcomes(events: LogRecord[]): Map<string, boolean> {
   return first;
 }
 
-/** The mean of the first 1, 2, … values, rounded. */
-function runningMean(values: number[]): number[] {
-  let sum = 0;
-  return values.map((value, i) => {
-    sum += value;
-    return Math.round(sum / (i + 1));
-  });
+/** The rounded mean; `null` of nothing. */
+function mean(values: number[]): number | null {
+  if (values.length === 0) return null;
+  return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
 }
 
-function kpiData({ events, ledger, now }: DashboardInput, series: ReturnType<typeof readySeries>) {
+/** The hours unattended at the start, after every full hour and now; it only goes up. */
+function hoursTrend({ started, until }: ShiftData) {
+  if (started === null || until === null) return [];
+  const start = Date.parse(started);
+  const elapsed = Math.max(0, Date.parse(until) - start);
+  const marks = Array.from({ length: Math.ceil(elapsed / HOUR_MS) }, (_, i) => i * HOUR_MS);
+  return [...marks, elapsed].map((ms) => ({
+    time: new Date(start + ms).toISOString(),
+    hours: ms / HOUR_MS,
+  }));
+}
+
+function kpiData(
+  { events, ledger, now }: DashboardInput,
+  series: ReturnType<typeof readySeries>,
+  shift: ShiftData,
+) {
   const first = firstOutcomes(events);
-  const passRateTrend = runningMean([...first.values()].map((passed) => (passed ? 100 : 0)));
-  const scores = series.flatMap(({ item }) => ledger.entries[item]?.trustScore ?? []);
-  const trustTrend = runningMean(scores);
+  const firstTries = [...first].flatMap(([item, passed]) => {
+    const pr = ledger.entries[item]?.pr;
+    return pr ? [{ pr, passed }] : [];
+  });
+  const trustScores = series.flatMap(({ item, pr }) => {
+    const score = ledger.entries[item]?.trustScore ?? null;
+    return score === null ? [] : [{ pr, score }];
+  });
   const trustCounts: Record<TrustLevel, number> = { high: 0, medium: 0, low: 0 };
-  for (const score of scores) trustCounts[levelOf(score)] += 1;
+  for (const { score } of trustScores) trustCounts[levelOf(score)] += 1;
   const hourAgo = now.getTime() - HOUR_MS;
   return {
     ready: series.length,
     readyLastHour: series.filter((point) => Date.parse(point.time) > hourAgo).length,
-    firstPassRate: passRateTrend.at(-1) ?? null,
-    passRateTrend,
+    firstPassRate: mean([...first.values()].map((passed) => (passed ? 100 : 0))),
+    firstTries,
+    hoursTrend: hoursTrend(shift),
     retriesFixed: series.filter(({ item }) => first.get(item) === false).length,
-    averageTrust: trustTrend.at(-1) ?? null,
-    trustTrend,
+    averageTrust: mean(trustScores.map(({ score }) => score)),
+    trustScores,
     trustCounts,
   };
 }
@@ -327,7 +355,9 @@ export function dashboardData(input: DashboardInput) {
   const heartbeats = beats.map((e) => e.ts);
   const { tirionCalls, prsOpened } = ledger.counters;
   const shift = shiftData(input);
-  const series = readySeries(events);
+  const since = shift.started === null ? -Infinity : Date.parse(shift.started);
+  const series = readySeries(events.filter((e) => Date.parse(e.ts) >= since));
+  const readyThisShift = new Set(series.map(({ item }) => item));
   const cycle = cycleData(beats.at(-1), events);
   const counts = statusCounts(entries);
   const context = sentenceContext(input);
@@ -338,7 +368,8 @@ export function dashboardData(input: DashboardInput) {
     heartbeat: heartbeatData(heartbeats, input, shift),
     readySeries: series,
     activityByHour: activityByHour(events, shift),
-    kpis: kpiData(input, series),
+    kpis: kpiData(input, series, shift),
+    skippedLines: input.skippedLines ?? 0,
     ...cycle,
     nextUp: nextUp(ledger, events),
     counters: {
@@ -351,7 +382,7 @@ export function dashboardData(input: DashboardInput) {
     statusCounts: { ...counts, queued: cycle.queued ?? counts.queued },
     steps: [...STEPS],
     current: currentItem(entries, events),
-    items: entries.map(itemData),
+    items: entries.map((entry) => itemData(entry, readyThisShift)),
     events: events
       .filter(onTimeline)
       .slice(-MAX_EVENTS)

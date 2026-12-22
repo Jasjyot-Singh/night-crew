@@ -47,6 +47,13 @@
   .kpi > .muted { padding-right: 44px; }
   .kpi b { display: block; font-size: 28px; font-weight: 700; }
   .kpi svg { display: block; flex: none; margin-top: auto; padding-top: 8px; width: 100%; height: 40px; }
+  .kpi .trend-empty { margin-top: auto; height: 40px; padding-top: 14px; }
+  .kpi .caption { font-size: 11px; margin-top: 2px; }
+  th button { border: 0; background: none; padding: 0; color: inherit; font-weight: inherit; }
+  th[aria-sort="ascending"] button::after { content: " ▲"; }
+  th[aria-sort="descending"] button::after { content: " ▼"; }
+  .why summary { list-style: none; cursor: pointer; }
+  .popover { position: absolute; z-index: 4; width: 280px; margin-top: 4px; padding: 10px 12px 10px 26px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 24, 40, .16); font-size: 12px; }
   .wide-left { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; align-items: stretch; }
   .halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: stretch; }
   .chart { position: relative; }
@@ -164,7 +171,7 @@
     </section>
   </div>
   <section id="pulls" class="card">
-    <div class="card-head"><h2>Pull requests</h2><div id="chips" class="chips"></div></div>
+    <div class="card-head"><h2>Pull requests</h2><div id="scope" class="chips" role="group" aria-label="Time range"></div><div id="chips" class="chips" role="group" aria-label="Status"></div></div>
     <div id="pr-table" class="pr-scroll"></div>
   </section>
   <div id="memory" class="halves">
@@ -183,7 +190,7 @@
     </section>
   </div>
   <section id="timeline" class="card">
-    <div class="card-head"><h2>Timeline</h2></div>
+    <div class="card-head"><h2>Timeline</h2><span id="skipped" class="muted"></span></div>
     <div id="events" class="scroll"></div>
   </section>
 </div>
@@ -206,7 +213,8 @@ const ICONS = {
 const STATUS_TONE = { ready: "good", merged: "good", gave_up: "crit", rejected: "crit", in_progress: "warn" };
 const NAV = ["overview", "activity", "pulls", "memory", "timeline"];
 const byId = (id) => document.getElementById(id);
-const view = { data: null, filter: "all", drawn: new Map() };
+const SCOPES = [["shift", "This shift"], ["all", "All time"]];
+const view = { data: null, filter: "all", scope: "shift", sort: { key: "pr", ascending: false }, drawn: new Map() };
 
 /* DOM helpers. Data only ever reaches the DOM through `textContent`. */
 function element(tag, className, text) {
@@ -323,31 +331,65 @@ function renderHeader({ shift, heartbeat, links, now }) {
 }
 
 /* KPI row */
-function sparkline(values, label) {
-  const top = Math.max(1, ...values);
-  const series = values.length > 1 ? values : [0, ...values, 0].slice(0, 2);
-  const points = series.map((value, i) => (i / (series.length - 1)) * 196 + 2 + "," + (28 - (value / top) * 24)).join(" ");
-  const chart = svg("svg", { viewBox: "0 0 200 32", preserveAspectRatio: "none", role: "img", "aria-label": label + ": " + (values.join(", ") || "no data yet") });
-  chart.append(svg("polygon", { points: "2,30 " + points + " 198,30", fill: "var(--s1)", "fill-opacity": 0.1 }));
-  chart.append(svg("polyline", { points, fill: "none", stroke: "var(--s1)", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
+/** A trend needs two points: one would only draw a made-up line. */
+function trend(points, label, texts, draw) {
+  if (points.length < 2) return element("p", "muted trend-empty", "not enough data yet");
+  const chart = svg("svg", { viewBox: "0 0 200 32", preserveAspectRatio: "none", role: "img", "aria-label": label + ": " + texts.join(", ") });
+  chart.append(...draw());
   return chart;
 }
 
-function kpiCard({ icon, label, value, sub, trend, trendLabel, meter }) {
-  const node = box("section", "card kpi", element("div", "kpi-icon", icon), element("div", "muted", label), element("b", "", value), element("div", "muted", sub));
+/** A running total over shift time: `points` are `{ time, value }`, oldest first. */
+function timeTrend(points, label, startedAt) {
+  const texts = points.map((p) => shortTime(p.time) + " " + p.value);
+  return trend(points, label, texts, () => {
+    const start = Date.parse(startedAt || points[0].time);
+    const span = Math.max(1, Date.parse(points.at(-1).time) - start);
+    const top = Math.max(...points.map((p) => p.value)) || 1;
+    const x = (p) => 2 + Math.min(1, Math.max(0, (Date.parse(p.time) - start) / span)) * 196;
+    const line = points.map((p) => x(p) + "," + (28 - (p.value / top) * 24)).join(" ");
+    return [svg("polyline", { points: line, fill: "none", stroke: "var(--s1)", "stroke-width": 2, "vector-effect": "non-scaling-stroke" })];
+  });
+}
+
+/** One bar per point, in order. */
+function barTrend(points, label, texts, shape) {
+  return trend(points, label, texts, () => {
+    const slot = 196 / points.length;
+    return points.map((point, i) => {
+      const { height, colour } = shape(point);
+      return svg("rect", { x: 2 + i * slot, y: 30 - height, width: Math.min(12, slot * 0.7), height, fill: "var(" + colour + ")" });
+    });
+  });
+}
+
+function firstTryMarks(marks) {
+  const texts = marks.map((m) => "PR #" + m.pr + (m.passed ? " passed first time" : " did not pass first time"));
+  return barTrend(marks, "First attempt of each PR", texts, (m) => (m.passed ? { height: 26, colour: "--s1" } : { height: 8, colour: "--warn" }));
+}
+
+function trustBars(scores) {
+  const texts = scores.map((s) => "PR #" + s.pr + " " + s.score);
+  return barTrend(scores, "Trust Score of each PR", texts, (s) => ({ height: Math.max(1, (s.score / 100) * 28), colour: "--s1" }));
+}
+
+function kpiCard({ icon, label, value, sub, chart, caption, meter }) {
+  const node = box("section", "card kpi", element("div", "kpi-icon", icon), element("div", "muted", label + " · this shift"), element("b", "", value), element("div", "muted", sub));
   if (meter !== undefined) node.append(stackedBar([[meter, "", "hours used"]], 100, Math.round(meter) + "% of the planned hours", ""));
-  node.append(sparkline(trend, trendLabel));
+  node.append(chart, element("div", "muted caption", caption));
   return node;
 }
 
-function renderKpis({ kpis, shift, readySeries, activityByHour }) {
+function renderKpis({ kpis, shift, readySeries }) {
   const { high, medium, low } = kpis.trustCounts;
   const planned = shift.plannedHours;
+  const readyPoints = readySeries.map((p) => ({ time: p.time, value: p.count }));
+  const hourPoints = kpis.hoursTrend.map((p) => ({ time: p.time, value: Number(p.hours.toFixed(1)) }));
   const cards = [
-    { icon: "✅", label: "PRs ready", value: kpis.ready, sub: "+" + kpis.readyLastHour + " in the last hour", trend: readySeries.map((p) => p.count), trendLabel: "PRs ready" },
-    { icon: "⏱️", label: "Hours unattended", value: shift.hoursUnattended.toFixed(1), sub: "of " + (planned === null ? "—" : planned.toFixed(1)) + " h planned", meter: percentOf(shift.hoursUnattended, planned), trend: activityByHour.map((h) => h.passed + h.failed), trendLabel: "Attempts per hour" },
-    { icon: "🎯", label: "First-attempt gate pass rate", value: kpis.firstPassRate === null ? "—" : kpis.firstPassRate + "%", sub: kpis.retriesFixed + " retries fixed by Tirion", trend: kpis.passRateTrend, trendLabel: "Pass rate" },
-    { icon: "🛡️", label: "Average Trust Score", value: kpis.averageTrust ?? "—", sub: high + " high · " + medium + " medium · " + low + " low", trend: kpis.trustTrend, trendLabel: "Average Trust Score" },
+    { icon: "✅", label: "PRs ready", value: kpis.ready, sub: "+" + kpis.readyLastHour + " in the last hour", chart: timeTrend(readyPoints, "PRs ready", shift.started), caption: "Cumulative PRs over shift time" },
+    { icon: "⏱️", label: "Hours unattended", value: shift.hoursUnattended.toFixed(1), sub: "of " + (planned === null ? "—" : planned.toFixed(1)) + " h planned", meter: percentOf(shift.hoursUnattended, planned), chart: timeTrend(hourPoints, "Cumulative hours", shift.started), caption: "Cumulative hours over shift time" },
+    { icon: "🎯", label: "First-attempt gate pass rate", value: kpis.firstPassRate === null ? "—" : kpis.firstPassRate + "%", sub: kpis.retriesFixed + " retries fixed by Tirion", chart: firstTryMarks(kpis.firstTries), caption: "One mark per PR: tall passed first time, short did not" },
+    { icon: "🛡️", label: "Average Trust Score", value: kpis.averageTrust ?? "—", sub: high + " high · " + medium + " medium · " + low + " low", chart: trustBars(kpis.trustScores), caption: "Trust Score of each PR, in order" },
   ];
   fill("kpis", cards.map(kpiCard));
 }
@@ -579,12 +621,13 @@ function trustMix(counts) {
   const total = parts.reduce((sum, [value]) => sum + value, 0);
   const label = "Trust mix: " + parts.map(([, , text]) => text).join(", ");
   const entries = TRUST.map(([level, colour]) => legendEntry(level + " " + counts[level], colour));
-  return [element("div", "trust-title", "Trust mix"), stackedBar(parts, total, label, "segments"), box("div", "legend", ...entries)];
+  return [element("div", "trust-title", "Trust mix · this shift"), stackedBar(parts, total, label, "segments"), box("div", "legend", ...entries)];
 }
 
 function renderBudgets({ counters, shift, statusCounts, kpis }) {
   const planned = shift.plannedHours;
   fill("budgets", [
+    element("div", "trust-title", "Budgets · tonight"),
     meterRow("Tirion calls", counters.tirionCalls, counters.tirionBudget, counters.tirionCalls + " / " + counters.tirionBudget),
     meterRow("PRs opened", counters.prs, counters.prBudget, counters.prs + " / " + counters.prBudget),
     meterRow("Hours", shift.hoursUnattended, planned ?? 0, shift.hoursUnattended.toFixed(1) + " / " + (planned === null ? "—" : planned.toFixed(1))),
@@ -593,17 +636,20 @@ function renderBudgets({ counters, shift, statusCounts, kpis }) {
   const total = parts.reduce((sum, [value]) => sum + value, 0);
   const bar = stackedBar(parts, total, "Items by status: " + parts.map(([, , text]) => text).join(", "), "segments");
   const entries = STATUSES.map((status) => statusEntry(status, statusCounts[status[0]]));
-  fill("status-chart", [bar, box("div", "status-legend", ...entries), ...trustMix(kpis.trustCounts)]);
+  fill("status-chart", [element("div", "trust-title", "Items by status · all time"), bar, box("div", "status-legend", ...entries), ...trustMix(kpis.trustCounts)]);
   const rows = STATUSES.map(([status, label]) => [label, statusCounts[status]]);
-  const trustRows = TRUST.map(([level]) => ["Trust " + level, kpis.trustCounts[level]]);
-  dataTable("status-table", ["Status", "Items"], [...rows, ...trustRows]);
+  const trustRows = TRUST.map(([level]) => ["Trust " + level + " (this shift)", kpis.trustCounts[level]]);
+  dataTable("status-table", ["Status (all time)", "Items"], [...rows, ...trustRows]);
 }
 
 /* Pull requests */
-function trustBadge({ trustScore, trustLevel }) {
+function trustBadge({ trustScore, trustLevel, trustReasons }) {
   if (trustScore === null) return element("span", "muted", "—");
   const tone = { high: "good", medium: "warn", low: "crit" }[trustLevel];
-  return box("span", "pill " + tone, element("span", "dot " + tone), element("span", "", trustScore + " " + trustLevel));
+  const pill = box("span", "pill " + tone, element("span", "dot " + tone), element("span", "", trustScore + " " + trustLevel));
+  if (trustReasons.length === 0) return pill;
+  const reasons = trustReasons.map((reason) => element("li", "", reason));
+  return box("details", "why", box("summary", "", pill), box("ul", "popover", ...reasons));
 }
 
 function statusPill({ status }) {
@@ -629,27 +675,57 @@ function prRow(item) {
   return box("tr", "", ...cells.map((cell) => box("td", "", cell)));
 }
 
-function renderPulls({ items, shift, nextCycleAt }) {
-  if (!changed("pr-table", [items, view.filter])) return;
-  const pulls = items.filter((item) => item.pr !== null && (view.filter === "all" || item.status === view.filter));
-  pulls.sort((a, b) => (b.trustScore ?? -1) - (a.trustScore ?? -1) || b.pr - a.pr);
-  const none = view.filter === "all" ? "No PRs yet - the first cycle starts at " + shortTime(nextCycleAt || shift.started) : "No pull requests match this filter";
+function sortBy(key) {
+  view.sort = { key, ascending: view.sort.key === key && !view.sort.ascending };
+  if (view.data) renderPulls(view.data);
+}
+
+/** A column header that sorts the table by `key`. */
+function sortHeader(name, key) {
+  const button = element("button", "", name);
+  button.type = "button";
+  button.addEventListener("click", () => sortBy(key));
+  const cell = box("th", "", button);
+  const direction = view.sort.ascending ? "ascending" : "descending";
+  cell.setAttribute("aria-sort", view.sort.key === key ? direction : "none");
+  return cell;
+}
+
+function comparePulls(a, b) {
+  const { key, ascending } = view.sort;
+  const sign = ascending ? 1 : -1;
+  return sign * ((a[key] ?? -1) - (b[key] ?? -1)) || b.pr - a.pr;
+}
+
+function emptyPulls(all, { shift, nextCycleAt }) {
+  if (view.filter !== "all") return "No pull requests match this filter";
+  if (all.length > 0) return "No PRs this shift yet - see All time";
+  return "No PRs yet - the first cycle starts at " + shortTime(nextCycleAt || shift.started);
+}
+
+function renderPulls(data) {
+  if (!changed("pr-table", [data.items, view.filter, view.scope, view.sort])) return;
+  const all = data.items.filter((item) => item.pr !== null);
+  const pulls = all.filter((item) => (view.scope === "all" || item.thisShift) && (view.filter === "all" || item.status === view.filter));
+  pulls.sort(comparePulls);
   if (pulls.length === 0) {
-    fill("pr-table", [], none);
+    fill("pr-table", [], emptyPulls(all, data));
     return;
   }
-  const head = ["PR #", "Rule", "File", "Attempts", "Trust", "Status", "Gate", ""].map((name) => element("th", "", name));
+  const plain = (name) => element("th", "", name);
+  const head = [sortHeader("PR #", "pr"), plain("Rule"), plain("File"), plain("Attempts"), sortHeader("Trust", "trustScore"), plain("Status"), plain("Gate"), plain("")];
   fill("pr-table", [box("table", "", box("thead", "", box("tr", "", ...head)), box("tbody", "", ...pulls.map(prRow)))]);
 }
 
-function renderChips() {
-  fill("chips", FILTERS.map(([key, label]) => {
+/** A row of buttons of which one, `view[field]`, is pressed. */
+function renderChoices(id, choices, field) {
+  fill(id, choices.map(([key, label]) => {
     const chip = element("button", "chip", label);
     chip.type = "button";
-    chip.setAttribute("aria-pressed", String(view.filter === key));
+    chip.setAttribute("aria-pressed", String(view[field] === key));
     chip.addEventListener("click", () => {
-      view.filter = key;
-      renderChips();
+      view[field] = key;
+      renderChoices(id, choices, field);
       if (view.data) renderPulls(view.data);
     });
     return chip;
@@ -714,7 +790,8 @@ function eventRow(entry) {
   return box("div", "event " + entry.level, icon, element("span", "muted", clockTime(entry.time)), text);
 }
 
-function renderTimeline({ events }) {
+function renderTimeline({ events, skippedLines }) {
+  byId("skipped").textContent = skippedLines > 0 ? skippedLines + " corrupt log line(s) skipped" : "";
   if (!changed("events", events)) return;
   fill("events", events.map(eventRow), "No events yet");
 }
@@ -748,7 +825,8 @@ function highlightNav() {
 
 function start() {
   for (const name of ["ready", "hours", "status", "beats", "memory"]) bindToggle(name);
-  renderChips();
+  renderChoices("scope", SCOPES, "scope");
+  renderChoices("chips", FILTERS, "filter");
   document.addEventListener("scroll", highlightNav, { passive: true });
   if (typeof window !== "undefined") window.addEventListener("resize", () => view.data && render(view.data));
 }
