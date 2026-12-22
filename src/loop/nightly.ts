@@ -201,7 +201,12 @@ export interface NightDeps {
   sleep: (ms: number) => Promise<void>;
   stopper: Stopper;
   checkpointDir: (itemId: string) => string;
-  loop: { cycleMinutes: number; heartbeatMinutes: number; pushLogsMinutes?: number };
+  loop: {
+    cycleMinutes: number;
+    heartbeatMinutes: number;
+    itemsPerCycle: number;
+    pushLogsMinutes?: number;
+  };
   isPaused?: () => boolean;
   /** Commits and pushes the logs; must not throw. */
   pushLogs?: () => Promise<void>;
@@ -234,13 +239,17 @@ async function sleepUntil(deps: NightDeps, wakeAt: number): Promise<void> {
   }
 }
 
-async function guardedCycle(deps: NightDeps, deadline: number): Promise<void> {
+/** Returns how many items are left in the queue, or nothing when the cycle failed. */
+async function guardedCycle(deps: NightDeps, deadline: number): Promise<number | undefined> {
   try {
-    await deps.cycle({ deadline });
+    const limit = deps.loop.itemsPerCycle;
+    const { queued, ready, gaveUp } = await deps.cycle({ limit, deadline });
+    return queued - ready - gaveUp;
   } catch (error) {
     // For example the network is down: try again next cycle.
     const message = error instanceof Error ? error.message : String(error);
     deps.log({ agent: "loop", event: "cycle_failed", level: "error", data: { error: message } });
+    return undefined;
   }
 }
 
@@ -259,8 +268,13 @@ export async function runNight(deps: NightDeps, options: NightOptions): Promise<
   if (resumed) log({ agent: "loop", event: "shift_resumed", data: { endsAt } });
   else log({ agent: "loop", event: "shift_start", data: { hours } });
   reportRestart(ledger, log, deps.checkpointDir);
+  // For the heartbeat: what the last cycle left, and when the next one is due.
+  let queued: number | undefined;
+  let nextCycleAt: string | undefined;
   const stopHeartbeat = startHeartbeat(log, loop.heartbeatMinutes * MINUTE_MS, () => ({
     ...statusCounts(ledger),
+    queued,
+    nextCycleAt,
     ...(deps.isPaused?.() ? { state: "paused" } : {}),
   }));
   const { pushLogs } = deps;
@@ -269,7 +283,8 @@ export async function runNight(deps: NightDeps, options: NightOptions): Promise<
   try {
     while (!deps.stopper.shouldStop() && deps.now().getTime() < deadline) {
       const nextAt = deps.now().getTime() + loop.cycleMinutes * MINUTE_MS;
-      await guardedCycle(deps, deadline);
+      nextCycleAt = new Date(nextAt).toISOString();
+      queued = (await guardedCycle(deps, deadline)) ?? queued;
       await sleepUntil(deps, Math.min(nextAt, deadline));
     }
   } finally {

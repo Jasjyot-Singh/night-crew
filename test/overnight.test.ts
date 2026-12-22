@@ -52,7 +52,7 @@ function nightDeps() {
     },
     stopper: createStopper(log, "STOP", () => false),
     checkpointDir: () => "no-such-dir",
-    loop: { cycleMinutes: 20, heartbeatMinutes: 5, pushLogsMinutes: 60 },
+    loop: { cycleMinutes: 20, heartbeatMinutes: 5, itemsPerCycle: 2, pushLogsMinutes: 60 },
   } satisfies NightDeps;
 }
 
@@ -144,7 +144,7 @@ describe("createLogPush", () => {
     const log = vi.fn();
     const push = createLogPush({ run, log, cwd, now: () => new Date(2026, 11, 23, 3, 5) });
     const commands = () => run.mock.calls.map(([command, args]) => [command, ...args].join(" "));
-    return { push, log, commands, cwd };
+    return { push, log, commands, cwd, run };
   }
 
   it("commits only runs/ and reports/, then pushes", async () => {
@@ -169,6 +169,48 @@ describe("createLogPush", () => {
     const { push, log } = setup({ diff: 1, [command]: 1 });
     await expect(push()).resolves.toBeUndefined();
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: "log_push_failed", level: "warn" }));
+  });
+
+  const rejected = "! [rejected]        main -> main (fetch first)";
+
+  /** `fails` says which call of which git command exits 1; `rebasing` leaves a rebase behind. */
+  function movedRemote(fails: string[], rebasing = false) {
+    const context = setup();
+    const seen: Record<string, number> = {};
+    context.run.mockImplementation(async (_command, [name]) => {
+      seen[name] = (seen[name] ?? 0) + 1;
+      if (name === "pull" && rebasing) mkdirSync(join(context.cwd, "rebase-merge"));
+      const failed = name === "diff" || fails.includes(`${name} ${seen[name]}`);
+      const stdout = name === "rev-parse" ? "rebase-merge\nrebase-apply\n" : "";
+      return { code: failed ? 1 : 0, stdout, stderr: rejected, durationMs: 1, timedOut: false };
+    });
+    const afterCommit = () => context.commands().slice(3);
+    return { ...context, afterCommit };
+  }
+
+  it("rebases once and pushes again when the remote moved on", async () => {
+    const { push, log, afterCommit } = movedRemote(["push 1"]);
+    await push();
+    expect(afterCommit()).toEqual(["git push", "git pull --rebase --autostash", "git push"]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("aborts a rebase that stopped and logs the failure", async () => {
+    const { push, log, afterCommit } = movedRemote(["push 1", "pull 1"], true);
+    await push();
+    expect(afterCommit().slice(-2)).toEqual([
+      "git rev-parse --git-path rebase-merge --git-path rebase-apply",
+      "git rebase --abort",
+    ]);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: "log_push_failed", level: "warn" }));
+  });
+
+  it("does not abort or retry again when the second push fails", async () => {
+    const { push, log, afterCommit } = movedRemote(["push 1", "push 2"]);
+    await push();
+    expect(afterCommit()).not.toContain("git rebase --abort");
+    expect(afterCommit().filter((c) => c === "git push")).toHaveLength(2);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: "log_push_failed" }));
   });
 
   it("pushes every interval and once more when stopped", async () => {

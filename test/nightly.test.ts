@@ -39,6 +39,14 @@ describe("runCycle", () => {
     expect(deps.install).toHaveBeenCalledBefore(deps.scout);
   });
 
+  it("runs an unfinished item first, inside the limit", async () => {
+    const deps = cycleDeps();
+    const item = workItem("lib/c.js");
+    deps.ledger.entries[item.id] = ledgerEntry(item, "in_progress");
+    await runCycle(deps, { limit: 2 });
+    expect(deps.runItem.mock.calls.map(([i]) => i.file)).toEqual(["lib/c.js", "lib/a.js"]);
+  });
+
   it("runs only the requested item", async () => {
     const deps = cycleDeps();
     await runCycle(deps, { item: "javascript-S3504--lib-b-js" });
@@ -108,10 +116,10 @@ function nightDeps() {
     },
     stopper: createStopper(log, "STOP", () => stop.file),
     checkpointDir: () => "no-such-dir",
-    loop: { cycleMinutes: 20, heartbeatMinutes: 5 },
+    loop: { cycleMinutes: 20, heartbeatMinutes: 5, itemsPerCycle: 2 },
   } satisfies NightDeps;
   const logged = () => log.mock.calls.map(([e]) => e.event);
-  return { deps, stop, logged };
+  return { deps, stop, logged, log };
 }
 
 describe("runNight", () => {
@@ -121,6 +129,30 @@ describe("runNight", () => {
     await runNight(deps, { hours: 1 });
     expect(deps.cycle).toHaveBeenCalledTimes(3);
     expect(logged()).toEqual(["shift_start", "cycle_failed", "shift_end"]);
+  });
+
+  it("gives every cycle itemsPerCycle as its limit", async () => {
+    const { deps } = nightDeps();
+    await runNight(deps, { hours: 1 });
+    expect(deps.cycle.mock.calls.map(([options]) => options.limit)).toEqual([2, 2, 2]);
+  });
+
+  it("says in the heartbeat what is left and when the next cycle is", async () => {
+    vi.useFakeTimers();
+    const { deps, log } = nightDeps();
+    deps.cycle.mockResolvedValueOnce({ ...summary, queued: 5, ready: 1, gaveUp: 1 });
+    deps.cycle.mockRejectedValueOnce(new Error("offline"));
+    // Each sleep slice moves both clocks, so the heartbeat fires between cycles.
+    const sleep = async (ms: number) => {
+      await deps.sleep(ms);
+      vi.advanceTimersByTime(ms);
+    };
+    await runNight({ ...deps, sleep }, { hours: 0.6 });
+    const beats = log.mock.calls.map(([e]) => e).filter((e) => e.event === "heartbeat");
+    expect(beats[0].data).toMatchObject({ queued: 3, nextCycleAt: new Date(20 * 60_000).toISOString() });
+    // The failed second cycle keeps the last known count.
+    expect(beats.at(-1)?.data).toMatchObject({ queued: 3, nextCycleAt: new Date(40 * 60_000).toISOString() });
+    vi.useRealTimers();
   });
 
   it("ends when the STOP file appears", async () => {

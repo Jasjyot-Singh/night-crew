@@ -93,13 +93,16 @@ naming the field):
     "recentChangeHours": 24
   },
   "budgets": { "tirionCallsPerNight": 60, "prsPerNight": 15, "maxAttempts": 3 },
-  "loop": { "cycleMinutes": 20, "heartbeatMinutes": 5, "hours": 8, "pushLogsMinutes": 60 },
+  "loop": { "cycleMinutes": 20, "heartbeatMinutes": 5, "hours": 8, "pushLogsMinutes": 60, "itemsPerCycle": 2 },
   "tirion": { "command": "tirion", "timeoutSec": 900, "extraArgs": [],
     "env": { "TIRION_BUILD_PROVIDER_PROFILE": "claude_code", "TIRION_BUILD_BASE_MODEL": "claude-sonnet-5-6" } }
 }
 ```
 
 `loop.pushLogsMinutes` is optional (default 60; 0 turns log pushes off, see 8.2).
+
+`loop.itemsPerCycle` is optional (default 2, at least 1): the `limit` of each cycle of `run`, so
+that the work is spread over the night.
 
 `tirion.env` is optional (default `{}`): an object of string values added to Tirion's environment
 (see 5.5), for example its provider settings.
@@ -370,7 +373,9 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
   Returns a summary. If three items in a row fail with `Tirion could not run` in one cycle, the
   cycle stops and logs `tirion_unavailable` (error level) with the last error.
 - `runNight(deps, { hours })`: log `shift_start`; start heartbeat; repeat `runCycle`, then sleep
-  until the next cycle (`cycleMinutes`) — stop when `hours` elapsed, when a `STOP` file exists in
+  until the next cycle (`cycleMinutes`). Each cycle's `limit` is `loop.itemsPerCycle`; a resumed
+  item counts inside it and runs first. Heartbeats carry `nextCycleAt` and, once a cycle has
+  finished, `queued` (items left after it). Stop when `hours` elapsed, when a `STOP` file exists in
   the project root (log `stop_requested`, finish the current step), or on SIGINT/SIGTERM (finish
   current step gracefully on the first signal, exit on the second). Log `shift_end` with totals.
 - On process start, if the ledger has an `in_progress` entry, log `restart_detected` with the item
@@ -398,7 +403,9 @@ in the future and `startedAt` is less than 16 h ago continues to that same `ends
 Proof for the 6-hour rule. Every `loop.pushLogsMinutes` and at shift end (after the report), `run`
 commits only `runs/` and `reports/` of this repository (`git add -- runs reports`, then
 `git commit -m "chore(runs): night log <local time>" -- runs reports`; a folder without files is
-left out, and nothing changed means no commit) and runs `git push`. A failure logs
+left out, and nothing changed means no commit) and runs `git push`. A push rejected because the
+remote moved on is followed once by `git pull --rebase --autostash` and another push; if that
+fails, a rebase in progress is aborted and the commit waits for the next push. A failure logs
 `log_push_failed` (warn) and never stops the loop.
 
 ### 8.3 Windows supervisor (`scripts/night.ps1`)

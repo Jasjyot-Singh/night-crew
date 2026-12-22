@@ -44,6 +44,8 @@ describe("loadConfig", () => {
     ["budgets", "maxAttempts", 0],
     ["loop", "hours", 0],
     ["loop", "pushLogsMinutes", -1],
+    ["loop", "itemsPerCycle", 0],
+    ["loop", "itemsPerCycle", 1.5],
     ["tirion", "extraArgs", null],
   ])("rejects a wrong %s.%s", (section, field, value) => {
     expect(loadWith(section, field, value)).toThrow(`"${section}.${field}" must be`);
@@ -55,6 +57,10 @@ describe("loadConfig", () => {
 
   it("defaults tirion.env to an empty object", () => {
     expect(loadWith("tirion", "env", undefined)().tirion.env).toEqual({});
+  });
+
+  it("defaults loop.itemsPerCycle to 2", () => {
+    expect(loadWith("loop", "itemsPerCycle", undefined)().loop.itemsPerCycle).toBe(2);
   });
 
   it("names a missing field", () => {

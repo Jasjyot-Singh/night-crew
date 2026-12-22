@@ -33,6 +33,9 @@ const nonNegative = check("a number of 0 or more", (v): v is number => isNumber(
 const DEFAULT_PUSH_LOGS_MINUTES = 60;
 const pushMinutes: Check<number> = (value, name) =>
   value === undefined ? DEFAULT_PUSH_LOGS_MINUTES : nonNegative(value, name);
+const DEFAULT_ITEMS_PER_CYCLE = 2;
+const itemsPerCycle: Check<number> = (value, name) =>
+	value === undefined ? DEFAULT_ITEMS_PER_CYCLE : count(value, name);
 const repoName = check(
   'a repository name like "owner/name"',
   (v): v is string => typeof v === "string" && /^[\w.-]+\/[\w.-]+$/.test(v),
@@ -92,6 +95,7 @@ const configShape = section({
     heartbeatMinutes: positive,
     hours: positive,
     pushLogsMinutes: pushMinutes,
+		itemsPerCycle,
   }),
   tirion: section({
     command: text,

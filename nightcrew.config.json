@@ -52,7 +52,8 @@
     "cycleMinutes": 20,
     "heartbeatMinutes": 5,
     "hours": 8,
-    "pushLogsMinutes": 60
+    "pushLogsMinutes": 60,
+    "itemsPerCycle": 2
   },
   "tirion": {
     "command": "tirion",

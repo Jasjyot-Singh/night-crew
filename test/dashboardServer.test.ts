@@ -33,7 +33,7 @@ function setUp() {
     config: {
       policy,
       budgets: { tirionCallsPerNight: 40, prsPerNight: 25, maxAttempts: 3 },
-      loop: { cycleMinutes: 20, heartbeatMinutes: 5, hours: 8, pushLogsMinutes: 0 },
+      loop: { cycleMinutes: 20, heartbeatMinutes: 5, hours: 8, pushLogsMinutes: 0, itemsPerCycle: 2 },
     },
     memory: fakeMemory(),
     stateDir,

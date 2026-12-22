@@ -1,0 +1,3 @@
+Both checks now pass when run on their own: `npm run typecheck` is clean, and `test/dashboardServer.test.ts` passes 7 of 7. The earlier typecheck failure was the missing `itemsPerCycle` field in that test, which is now fixed.
+
+The full suite's 355 of 355 pass came before that one-line test fix, and the rest of my summary above still stands, including the `tirion_unavailable` warning to check before tonight.
