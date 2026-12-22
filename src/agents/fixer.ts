@@ -1,6 +1,7 @@
 import type { PolicyConfig } from "../config.ts";
 import type { SonarClient, SonarRule } from "../integrations/sonar.ts";
 import type { TirionResult } from "../integrations/tirion.ts";
+import type { ExampleInput, ShiftMemory } from "../state/memory.ts";
 import type { DiffStats, WorkItem } from "../types.ts";
 
 export interface FixPrompt {
@@ -9,6 +10,24 @@ export interface FixPrompt {
   attempt: number;
   testCommand: string;
   feedback?: string;
+  /** Earlier successful fixes of the same rule. */
+  examples?: ExampleInput[];
+}
+
+const MAX_EXAMPLES = 2;
+
+function exampleSection(examples: ExampleInput[]): string[] {
+  if (examples.length === 0) return [];
+  return [
+    "",
+    "Earlier accepted fixes of this rule:",
+    ...examples.flatMap(({ file, before, after }) => [
+      `In ${file}, before:`,
+      before,
+      "after:",
+      after,
+    ]),
+  ];
 }
 
 function retrySection(feedback: string): string[] {
@@ -20,7 +39,8 @@ function retrySection(feedback: string): string[] {
   ];
 }
 
-export function buildFixPrompt({ item, rule, attempt, testCommand, feedback }: FixPrompt): string {
+export function buildFixPrompt(input: FixPrompt): string {
+  const { item, rule, attempt, testCommand, feedback, examples = [] } = input;
   const issues = item.issues.map((i) => `- line ${i.line ?? "?"}: ${i.message}`);
   return [
     "You are fixing SonarQube issues in this repository.",
@@ -30,6 +50,7 @@ export function buildFixPrompt({ item, rule, attempt, testCommand, feedback }: F
     "",
     `File: ${item.file}`,
     ...issues,
+    ...exampleSection(examples),
     "",
     "Hard constraints:",
     `- Change ONLY ${item.file}.`,
@@ -76,6 +97,7 @@ export interface FixDeps {
   resetHard: (dir: string, ref: string) => Promise<void>;
   policy: Pick<PolicyConfig, "maxChangedLines">;
   testCommand: string;
+  memory?: Pick<ShiftMemory, "examples">;
 }
 
 export interface FixInput {
@@ -97,7 +119,8 @@ export async function fix(input: FixInput & { deps: FixDeps }): Promise<FixResul
   const { item, worktree, attempt, feedback, deps } = input;
   const rule = await deps.getRule(item.rule);
   const { testCommand } = deps;
-  const prompt = buildFixPrompt({ item, rule, attempt, feedback, testCommand });
+  const examples = await deps.memory?.examples(item.rule, MAX_EXAMPLES);
+  const prompt = buildFixPrompt({ item, rule, attempt, feedback, testCommand, examples });
   const tirion = await deps.runTirion(prompt, worktree.dir);
   const diff = await deps.diffStats(worktree.dir, worktree.baseSha);
   // A run that failed may have left half a change behind.

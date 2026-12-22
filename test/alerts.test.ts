@@ -54,6 +54,17 @@ describe("createAlerter", () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
+  it("says once that the budget is reached", async () => {
+    let now = 0;
+    const send = vi.fn(async () => true);
+    const { listener, flush } = createAlerter(send, () => now);
+    listener(event("budget_reached", { item: "a" }));
+    now = 60 * 60_000;
+    listener(event("budget_reached", { item: "b" }));
+    await flush();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("goes on after a send that rejects", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const send = vi.fn(async () => true).mockRejectedValueOnce(new Error("boom"));

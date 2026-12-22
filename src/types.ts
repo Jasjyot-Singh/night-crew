@@ -51,6 +51,8 @@ export interface LedgerEntry {
   prUrl?: string;
   attempts: Attempt[];
   reason?: string;
+  /** The Trust Score of the pull request, once it is ready. */
+  trustScore?: number;
   updatedAt: string;
 }
 

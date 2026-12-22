@@ -6,7 +6,8 @@ import type { ItemStatus, LedgerEntry } from "../types.ts";
 import { costLine } from "../workflow/receipt.ts";
 
 const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
+/** Longer than a shift, so that restarts do not cut the night short. */
+const NIGHT_MS = 16 * HOUR_MS;
 const MAX_ERRORS = 10;
 const MAX_DETAIL = 200;
 
@@ -38,11 +39,11 @@ export function readEvents(dir: string, since: Date): LogRecord[] {
     .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
 }
 
-/** The latest `shift_start` of the last 24 hours, else 24 hours ago. */
+/** The earliest `shift_start` of the last 16 hours, else 16 hours ago. */
 export function defaultSince(dir: string, now: Date): Date {
-  const dayAgo = new Date(now.getTime() - DAY_MS);
-  const start = readEvents(dir, dayAgo).findLast((e) => e.event === "shift_start");
-  return start ? new Date(start.ts) : dayAgo;
+  const nightAgo = new Date(now.getTime() - NIGHT_MS);
+  const start = readEvents(dir, nightAgo).find((e) => e.event === "shift_start");
+  return start ? new Date(start.ts) : nightAgo;
 }
 
 const pad = (n: number): string => String(n).padStart(2, "0");

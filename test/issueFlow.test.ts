@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fix, type FixDeps } from "../src/agents/fixer.ts";
 import { TirionStartError } from "../src/integrations/tirion.ts";
+import { guardMemory } from "../src/state/memory.ts";
 import { runItem, type FlowDeps } from "../src/workflow/issueFlow.ts";
 import { fakeFlowDeps, passingGate, policy, rule, tirionResult, workItem } from "./flowFakes.ts";
 import { useTempDir } from "./helpers.ts";
@@ -44,7 +45,17 @@ describe("runItem", () => {
     expect(events(deps)).toContainEqual(
       expect.objectContaining({ event: "tirion_done", message: usage }),
     );
-    expect(deps.github.addLabels).toHaveBeenCalledWith(7, ["night-crew"]);
+    expect(deps.github.addLabels).toHaveBeenCalledWith(7, ["night-crew", "trust:high"]);
+    expect(deps.github.removeLabel).toHaveBeenCalledWith(7, "trust:low");
+    expect(deps.github.removeLabel).toHaveBeenCalledWith(7, "trust:medium");
+    expect(body).toContain("**Trust Score: 95/100 (high)**\n- Tests passed (+25)");
+    expect(deps.ledger.entries[item.id].trustScore).toBe(95);
+    expect(deps.memory.outcomes).toEqual([
+      expect.objectContaining({ outcome: "passed", attempt: 1, pr: 7 }),
+    ]);
+    expect(deps.memory.saved).toEqual([
+      { rule: item.rule, file: item.file, before: "var a;", after: "let a;" },
+    ]);
     expect(events(deps)).toContainEqual(
       expect.objectContaining({
         event: "item_ready",
@@ -235,6 +246,74 @@ describe("runItem", () => {
       reason: "Tirion failed (exit 1): no credentials",
     });
     expect(deps.ledger.counters.tirionCalls).toBe(2);
+  });
+
+  it("shows the whole pull request and only the last attempt's trail after a retry", async () => {
+    const deps = fakeFlowDeps(temp());
+    deps.awaitGate.mockResolvedValueOnce(failingGate);
+    deps.fix.mockResolvedValue({
+      ok: true,
+      diff: { files: [item.file], added: 0, removed: 1 },
+      tirion: tirionResult(),
+    });
+    deps.prDiff.mockResolvedValue({ files: [item.file], added: 4, removed: 3 });
+    expect(await runItem(item, deps)).toEqual({ status: "ready" });
+    const [[, , body]] = deps.github.upsertComment.mock.calls;
+    expect(body).toContain("- Diff: +4 / −3 lines");
+    const trail = body.split("**Step trail**\n")[1].split("\n");
+    expect(trail.map((line) => line.split(" ").at(-1))).toEqual([
+      "select",
+      "prepare",
+      "fix",
+      "test",
+      "gate",
+      "handover",
+    ]);
+    expect(deps.ledger.entries[item.id].attempts[1].diff).toMatchObject({ added: 0, removed: 1 });
+    expect(events(deps)).toContainEqual(
+      expect.objectContaining({
+        event: "attempt_failed",
+        level: "warn",
+        data: {
+          reason: "quality gate ERROR with 1 new issue(s)",
+          feedback: "SonarQube quality gate: ERROR.",
+        },
+      }),
+    );
+  });
+
+  it("remembers every failed attempt and the give-up", async () => {
+    const deps = fakeFlowDeps(temp());
+    deps.awaitGate.mockResolvedValue(failingGate);
+    await runItem(item, deps);
+    expect(deps.memory.outcomes.map((o) => o.outcome)).toEqual([
+      "failed",
+      "failed",
+      "failed",
+      "gave_up",
+    ]);
+    expect(deps.memory.saved).toEqual([]);
+  });
+
+  it("goes on when memory fails", async () => {
+    const deps = fakeFlowDeps(temp());
+    const broken = async (): Promise<never> => {
+      throw new Error("disk full");
+    };
+    const failing = {
+      recordOutcome: broken,
+      recordDecision: broken,
+      recordExample: broken,
+      ruleStats: broken,
+      examples: broken,
+      forget: broken,
+    };
+    deps.changedHunk.mockRejectedValue(new Error("git broke"));
+    const memory = guardMemory(failing, deps.log);
+    expect(await runItem(item, { ...deps, memory })).toEqual({ status: "ready" });
+    expect(events(deps)).toContainEqual(
+      expect.objectContaining({ event: "memory_failed", level: "warn" }),
+    );
   });
 
   it("stops before an attempt when the budget is spent", async () => {

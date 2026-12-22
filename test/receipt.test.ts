@@ -55,6 +55,21 @@ describe("buildReceipt", () => {
     expect(body).not.toContain("- attempt 2:");
   });
 
+  it("shows the Trust Score with one bullet per reason", () => {
+    const trust = { score: 90, level: "high" as const, reasons: ["Tests passed (+25)", "Small (+15)"] };
+    expect(buildReceipt({ ...base, trust })).toContain(
+      "**Trust Score: 90/100 (high)**\n- Tests passed (+25)\n- Small (+15)\n",
+    );
+    expect(buildReceipt(base)).not.toContain("Trust Score");
+  });
+
+  it("keeps only the current attempt in the step trail", () => {
+    const at = "2026-12-23T01:00:00.000Z";
+    const names = ["input", "select", "final", "input", "prepare"];
+    const body = buildReceipt({ ...base, trail: names.map((name) => ({ name, at })) });
+    expect(body.split("**Step trail**\n")[1]).toBe(`- ${at} prepare`);
+  });
+
   it("has no history section for a first attempt", () => {
     const attempts = [{ n: 1, startedAt: "" }];
     const body = buildReceipt({ ...base, attempt: 1, attempts });

@@ -249,15 +249,17 @@ Rules, in order (first failing rule is the reason):
 3. file under an `excludedPaths` prefix → `excluded path`.
 4. file not under any `testedPaths` prefix → `no tests cover this file`.
 5. `isRecentlyChanged(file)` → `changed in the last N hours`.
-6. `memoryAdvice?.(item)` returns a skip reason → that reason.
-Queue order: items with an `in_progress` ledger entry first (resume), then fewer issues first, then
-by file path. Logs `triage_done` with queued/skipped counts.
+6. `memoryAdvice?.(item)` returns `{ skip }` → that reason (see section 12).
+Queue order: items with an `in_progress` ledger entry first (resume), then items the advice did not
+`downgrade`, then fewer issues first, then by file path. Logs `triage_done` with queued/skipped counts.
 
 ### 6.3 Fixer (`agents/fixer.ts`)
 - `buildFixPrompt({ item, rule, attempt, feedback? })` returns the Tirion task text:
   - Role line: you are fixing SonarQube issues in this repository.
   - The rule key, name and plain-text description.
   - The file and each issue: `line N: message`.
+  - Up to 2 earlier successful fixes of the rule from Shift Memory, newest first, under
+    "Earlier accepted fixes of this rule:".
   - Hard constraints: change ONLY `<file>`; make the smallest change that resolves exactly these
     issues; keep behaviour identical; do not reformat unrelated lines; do not add dependencies; do
     not run git commands (no commit/push/branch); you may run the test command `<testCommand>` to
@@ -325,6 +327,13 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
 - A gate timeout is not a failed fix: the `gate` step throws `quality gate still pending after N
   min`, so the attempt is not used up. The next `runItem` call resumes at the gate step (publish is
   idempotent, so it only polls again).
+- When an attempt ends failed, `handover` logs `attempt_failed` (warn) with `reason` and the first
+  line of the feedback.
+- The receipt's diff describes the whole pull request: the `gate` step compares the worktree with
+  its merge base with `origin/<baseBranch>`. The ledger's attempts keep their own diffs. Its step
+  trail has only the running attempt (entries after the last `final`, without `input` and `final`).
+  It also shows the Trust Score (section 11); `handover` sets the label `trust:<level>` after
+  removing other trust labels and stores `trustScore` in the ledger entry.
 - The receipt (`workflow/receipt.ts`) keeps the hidden marker and lists: rule key and name, file,
   each issue line and message, attempt number, test summary, gate status linking to
   `https://sonarcloud.io/summary/new_code?id=<projectKey>&pullRequest=<n>`, number of new issues,
@@ -362,6 +371,7 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
     preview: number of items that would be queued, the first 15 ids with issue counts, and skipped
     items counted by reason (no changes; without a clone nothing counts as recently changed).
   - `node src/cli.ts status` — print ledger summary.
+  - `node src/cli.ts decide <pr> merged|rejected` — record a human decision in Shift Memory.
 - `package.json` scripts: `start` (`node src/cli.ts run`), `once`, `scout`, `status`,
   `test` (`vitest run`), `coverage` (`vitest run --coverage`), `typecheck` (`tsc --noEmit`).
 
@@ -400,13 +410,14 @@ to `https://api.telegram.org/bot<token>/sendMessage`, retries once after `retry_
 `alertFor(event)` returns a message starting with `🌙 Night Crew:` for `shift_start`, `shift_end`,
 `restart_detected`, `resume`, `item_ready`, `gave_up`, `budget_reached`, `tirion_unavailable`,
 `cycle_failed` and `stop_requested`, else `undefined`. `run` and `once` send these, one after the
-other; an identical text is not repeated within 10 minutes. The `handover` step logs `item_ready`
+other; an identical text is not repeated within 10 minutes, and `budget_reached` is sent at most
+once per process. The `handover` step logs `item_ready`
 with `data: { pr, url }` once the item is `ready`.
 
 ### 10.3 Reporter (`agents/reporter.ts`)
 - `readEvents(dir, since)` reads every `runs/*.jsonl` and keeps events at or after `since`;
-  malformed lines are skipped. The default `since` is the latest `shift_start` of the last 24 h,
-  else 24 h ago.
+  malformed lines are skipped. The default `since` is the earliest `shift_start` of the last 16 h,
+  else 16 h ago, so a night with restarts is covered whole.
 - `buildReport({ ledger, events, now })` → markdown: shift window, hours unattended, heartbeat
   count and longest gap; restarts, resumes and drills; ready PRs; gave-up items; items still queued;
   Tirion calls and summed estimated usage; errors (the last 10). Ready and gave-up items are those
@@ -415,3 +426,41 @@ with `data: { pr, url }` once the item is `ready`.
   `notify-test` sends `🌙 Night Crew: test message` and prints whether it was delivered. `run`
   writes and sends the report at shift end, also after STOP or a first signal; a failure is logged
   as `report_failed` (warn).
+
+## 11. Trust Score (`agents/trust.ts`)
+
+A pure `trustScore(signals)` returns `{ score, level, reasons[] }`: 0–100, saying how much checking
+a pull request needs. Each signal gives one reason, also when it scores 0.
+
+| signal | points |
+|--------|--------|
+| tests passed | 25, else 0 |
+| quality gate `OK` with 0 new issues | 25, else 0 |
+| the changed file is under `policy.testedPaths` | 15, else 0 |
+| size of the whole pull request (added + removed) | ≤ 10 lines: 15; ≤ 40: 8; else or unknown: 0 |
+| attempt | first: 10; second: 5; later: 0 |
+| rule track record | rejected by a human before: 0; ≥ 1 earlier success: 10; else (unknown): 5 |
+
+Level: `high` ≥ 80, `medium` ≥ 60, else `low`. The receipt shows
+`**Trust Score: 90/100 (high)**` and one bullet per reason.
+
+## 12. Shift Memory (`state/memory.ts`)
+
+What Night Crew remembers between shifts, behind the `ShiftMemory` interface, stored with
+`@future-agi/omega-memory`'s `FileMemoryStore` at `state/memory.json` (lexical recall, no embedder).
+`FileMemoryStore` locks with a symlink; where the system refuses one (Windows without Developer Mode
+or administrator rights), the same records go to `state/memory.fallback.json` instead, which is not
+encrypted and takes no lock. Once that file exists it stays in use.
+
+- `recordOutcome({ rule, file, outcome: "passed"|"failed"|"gave_up", reason?, attempt, pr? })` after
+  every ended attempt and give-up.
+- `recordDecision({ rule, file, pr, decision: "merged"|"rejected", by })`: human decisions.
+- `recordExample({ rule, file, before, after })` on success: the first changed hunk, each side at
+  most 30 lines.
+- `ruleStats(rule)` → `{ successes, failures, rejections }` (`gave_up` is not counted again as a
+  failure), `examples(rule, limit)`, `forget(rule?)`.
+
+Uses: triage queues a rule last after ≥ 2 failures with no success and skips it with
+`rejected by a human before` after a rejection; the fixer prompt shows earlier fixes; the Trust
+Score uses `ruleStats`. A memory error never stops a fix: it logs `memory_failed` (warn) and goes
+on as if nothing were known. `decide` is the exception and reports the error.

@@ -48,11 +48,17 @@ export function createAlerter(
   now: () => number = Date.now,
 ): Alerter {
   const sent = new Map<string, number>();
+  // Every later cycle hits a spent budget again, so this one is said once per process.
+  let budgetSaid = false;
   let queue: Promise<unknown> = Promise.resolve();
   return {
     listener(event) {
       const text = alertFor(event);
       if (text === undefined) return;
+      if (event.event === "budget_reached") {
+        if (budgetSaid) return;
+        budgetSaid = true;
+      }
       const last = sent.get(text);
       if (last !== undefined && now() - last < DEDUPE_MS) return;
       sent.set(text, now());

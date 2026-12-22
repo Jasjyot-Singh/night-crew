@@ -22,6 +22,17 @@ describe("parseCli", () => {
     expect(() => parseCli(["report", "--since", "yesterday"])).toThrow("Usage");
   });
 
+  it("reads a decision", () => {
+    expect(parseCli(["decide", "7", "rejected"])).toMatchObject({
+      command: "decide",
+      pr: 7,
+      decision: "rejected",
+    });
+    for (const rest of [[], ["7"], ["x", "merged"], ["7", "maybe"], ["7", "merged", "x"]]) {
+      expect(() => parseCli(["decide", ...rest])).toThrow("Usage");
+    }
+  });
+
   it.each([[[]], [["nope"]], [["once", "--limit", "0"]], [["run", "--hours", "x"]], [["status", "x"]]])(
     "rejects %j",
     (argv) => {

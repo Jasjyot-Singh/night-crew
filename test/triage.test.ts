@@ -33,7 +33,7 @@ describe("triage", () => {
     const result = await run({
       items: [item],
       isRecentlyChanged: async (file) => file !== "lib/remembered.js",
-      memoryAdvice: () => "rejected before",
+      memoryAdvice: () => ({ skip: "rejected before" }),
     });
     expect(result).toEqual({ queue: [], skipped: [{ item, reason }] });
   });

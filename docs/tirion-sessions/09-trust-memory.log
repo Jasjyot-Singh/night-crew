@@ -1,0 +1,72 @@
+﻿tirion.exe : tirion: session sess_4fe47efcb12bb3df
+At C:\Users\JASJYOT SINGH\AppData\Local\Temp\claude\s\475969128925\scratchpad\run-tirion.ps1:11 char:1
++ & $tirion --prompt "@$PromptFile" --mode build --access workspace --p ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (tirion: session sess_4fe47efcb12bb3df:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+tool: read_slice
+tool: glob, {src,test,prompts}/**/*
+tool: read_slice
+tool: read_slice
+tool: read_slice
+tool: read_slice
+tool: read_slice
+tool: read_slice
+tool: glob, node_modules/@future-agi/omega-memory/**/*.{d.ts,json,md}
+tool: grep, FileMemoryStore|createMemoryRecord\b|interface MemoryRecord\b|interface MemoryStore\b|interface 
+MemoryQuery\b|interface MemoryScope\b|interface MemorySearchResult\b
+tool: read_slice
+tool: read_slice
+tool: grep, defaultSince|budget_reached|parseCli|report --since
+tool: grep, export (declare )?(class FileMemoryStore|function createMemoryRecord|interface MemoryRecord |interface 
+MemoryStore |interface MemoryQuery |type MemoryRecord|interface MemoryRecordInput|type MemoryRecordInput|interface 
+MemoryScope|interface FileMemoryStoreOptions|interface MemorySearchHit|interface MemoryRecallHit)
+tool: read_slice, node_modules/@future-agi/omega-memory/dist/index.d.ts
+tool: read_slice
+tool: grep, ^\s+readonly (limit|retrieval)\??:|memoryAdvice
+tool: apply_patch, src/state/memory.ts
+tool: apply_patch, test/flowFakes.ts
+tool: read_slice
+tool: apply_patch, test/reporter.test.ts
+tool: shell, npm run typecheck; npm test
+tool: shell, npm run typecheck; npm test, failed: exit 1
+tool: read_tool_output, 6628a236a9751c415197c1fb9b00f8c7fd3b853a845c05ebb93b06810c4b16bd
+permission: shell, allowed once without asking
+tool: shell, npm test -- test/git.test.ts test/memory.test.ts
+tool: shell, npm test -- test/git.test.ts test/memory.test.ts, failed: exit 1
+tool: grep, selection-dispatch|symlink|withMemoryFileDispatchTurn
+tool: apply_patch, src/state/memory.ts
+permission: shell, allowed once without asking
+tool: shell, npm test
+tool: shell, npm run typecheck
+tool: apply_patch, docs/SPEC.md
+permission: shell, allowed once without asking
+tool: shell, npm test -- test/git.test.ts test/memory.test.ts
+Step 9 is built: the five fixes, the Trust Score and Shift Memory. `npm test` passes (275 tests) and `npm run typecheck` is clean. The tests ran outside the sandbox, which blocks the `git` shell that the existing git tests need. Nothing ran against live GitHub, SonarQube or Tirion, and I made no commits.
+
+**Check this: symlinks on this machine**
+`FileMemoryStore` locks its file with a symlink, and Windows refused that here, even outside the sandbox. Without a workaround, every memory write would have failed with only a warning.
+- **Workaround:** on such hosts, memory goes to `state/memory.fallback.json`. It is plain JSON with no encryption or locking, and search only filters by tag.
+- **To use the real store:** turn on Windows Developer Mode before the first run. Once the fallback file exists, it stays in use.
+- **Testing:** the `FileMemoryStore` test runs here by substituting an ordinary file for the symlink, so it has not been run with a real symlink.
+
+**What changed**
+- **Fixes:** the receipt shows the whole pull request's diff and only the current attempt's steps. Failed attempts log `attempt_failed`, the report covers the whole night, and the budget alert is sent once per process.
+- **Trust Score:** it appears on the receipt, as a `trust:high|medium|low` label and in the ledger.
+- **Shift Memory:** triage and the fixer prompt now use it, and `node src/cli.ts decide <pr> merged|rejected` records your decisions.
+- **Spec:** `docs/SPEC.md` describes the new behaviour.
+
+**Choices I made where the request was open**
+- The whole-PR diff is measured from where the branch left `origin/main`, so newer commits on `main` don't count.
+- A give-up is not counted as an extra failure, since its attempts are already counted.
+- A rule with failures but no success or rejection scores as "unknown" (+5).
+- A resumed item still runs first, even if its rule has been moved to the back of the queue.
+- If you run `decide` at the same moment the night shift writes to the fallback file, one of the two records can be lost.
+
+I re-ran the check that had failed, `npm test -- test/git.test.ts test/memory.test.ts`, and all 16 tests now pass.
+
+It failed earlier on the `FileMemoryStore` symlink refusal, which I handled as described above. Like the full run, this one was outside the sandbox.
+tirion: Waiting for the memory pass to end; ctrl+c stops waiting and closes the session
+tirion: completed in 5m 05s, 30 tool calls, 34 files, claude-sonnet-5-6, 2,075,885 input and 42,305 output tokens, 
+$1.26, session sess_4fe47efcb12bb3df

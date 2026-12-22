@@ -5,7 +5,7 @@ import { fix } from "./agents/fixer.ts";
 import { publishReport } from "./agents/reporter.ts";
 import { awaitGate, publish, runTests } from "./agents/gatekeeper.ts";
 import { countByRule, groupIssues, scout } from "./agents/scout.ts";
-import { triage, type TriageResult } from "./agents/triage.ts";
+import { adviseFrom, triage, type TriageInput, type TriageResult } from "./agents/triage.ts";
 import { loadConfig, type Config } from "./config.ts";
 import { readDrills } from "./drills.ts";
 import { runCommand } from "./integrations/exec.ts";
@@ -27,6 +27,12 @@ import {
 } from "./loop/nightly.ts";
 import { loadLedger, saveLedger, type Ledger } from "./state/ledger.ts";
 import { createLogger, withListener, type Log } from "./state/logger.ts";
+import {
+  guardMemory,
+  openShiftMemory,
+  type Decision,
+  type ShiftMemory,
+} from "./state/memory.ts";
 import type { SonarIssue } from "./types.ts";
 import { runItem, type FlowDeps } from "./workflow/issueFlow.ts";
 import { isSubscription } from "./workflow/receipt.ts";
@@ -35,8 +41,9 @@ const INSTALL_TIMEOUT_MS = 10 * 60_000;
 const PREVIEW_LIMIT = 15;
 const USAGE =
   "Usage: node src/cli.ts once [--limit N] [--item <id>] | run [--hours H] | scout | status | " +
-  "report [--since ISO] [--send] | notify-test";
-const COMMANDS = ["once", "run", "scout", "status", "report", "notify-test"] as const;
+  "report [--since ISO] [--send] | notify-test | decide <pr> merged|rejected";
+const COMMANDS = ["once", "run", "scout", "status", "report", "notify-test", "decide"] as const;
+const DECISIONS: Decision[] = ["merged", "rejected"];
 const TEST_MESSAGE = "🌙 Night Crew: test message";
 const TELEGRAM_UNSET = "Telegram is disabled: set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_CHAT_ID";
 
@@ -47,6 +54,8 @@ export interface CliArgs {
   hours?: number;
   since?: Date;
   send?: boolean;
+  pr?: number;
+  decision?: Decision;
 }
 
 function positive(name: string, value: string | undefined): number | undefined {
@@ -63,6 +72,14 @@ function isoDate(name: string, value: string | undefined): Date | undefined {
   return date;
 }
 
+function decisionArgs(rest: string[]): Pick<CliArgs, "pr" | "decision"> {
+  const [number, word, ...extra] = rest;
+  const pr = Number(number);
+  const decision = DECISIONS.find((name) => name === word);
+  if (!Number.isInteger(pr) || pr <= 0 || !decision || extra.length > 0) throw new Error(USAGE);
+  return { pr, decision };
+}
+
 export function parseCli(argv: string[]): CliArgs {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -77,8 +94,9 @@ export function parseCli(argv: string[]): CliArgs {
   });
   const [command, ...rest] = positionals;
   const found = COMMANDS.find((name) => name === command);
-  if (!found || rest.length > 0) throw new Error(USAGE);
+  if (!found || (found !== "decide" && rest.length > 0)) throw new Error(USAGE);
   return {
+    ...(found === "decide" ? decisionArgs(rest) : {}),
     command: found,
     limit: positive("limit", values.limit),
     item: values.item,
@@ -111,6 +129,7 @@ export function triageText({ queue, skipped }: TriageResult): string {
 export interface PreviewOps {
   exists: (path: string) => boolean;
   recentlyChanged: typeof git.recentlyChanged;
+  memoryAdvice?: TriageInput["memoryAdvice"];
 }
 
 /** What a cycle would queue, without cloning or changing anything. */
@@ -125,6 +144,7 @@ export async function previewTriage(
     items: groupIssues(issues, policy.maxIssuesPerItem),
     policy,
     ledger,
+    memoryAdvice: ops.memoryAdvice,
     isRecentlyChanged: (file) =>
       cloned && ops.recentlyChanged(target.localPath, file, policy.recentChangeHours),
   });
@@ -197,13 +217,15 @@ interface Shared {
   ledger: Ledger;
   save: () => void;
   stopper: Stopper;
+  memory: ShiftMemory;
 }
 
 const checkpointDir = (itemId: string): string => join("state", "checkpoints", itemId);
 
 function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
-  const { config, log, ledger, save, stopper } = shared;
+  const { config, log, ledger, save, stopper, memory } = shared;
   const { target, policy, tirion } = config;
+  const baseRef = `origin/${target.baseBranch}`;
   const github = createGitHubClient({
     repo: target.repo,
     getToken: () => resolveGitHubToken(process.env, runCommand),
@@ -215,6 +237,7 @@ function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
     resetHard: git.resetHard,
     policy,
     testCommand: target.testCommand,
+    memory,
   };
   const publishDeps = { ...git, github, getRule: sonar.getRule, baseBranch: target.baseBranch };
   return {
@@ -239,6 +262,11 @@ function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
       awaitGate(input, { listCheckRuns: github.listCheckRuns, sonar }),
     github,
     getRule: sonar.getRule,
+    prDiff: async (dir) => git.diffStats(dir, await git.mergeBase(dir, baseRef)),
+    changedHunk: async (dir, file) =>
+      git.changedHunk(dir, await git.mergeBase(dir, baseRef), file),
+    memory,
+    testedPaths: policy.testedPaths,
     sonarProjectKey: config.sonar.projectKey,
     subscription: isSubscription(tirion.env),
     drain: stopper.signal,
@@ -259,6 +287,7 @@ function createCycleDeps(shared: Shared): CycleDeps {
     scout: () => scout({ sonar, log }),
     isRecentlyChanged: (file) =>
       git.recentlyChanged(target.localPath, file, policy.recentChangeHours),
+    memoryAdvice: adviseFrom(shared.memory),
     runItem: (item) => runItem(item, flow),
     policy,
     ledger,
@@ -296,6 +325,21 @@ async function notifyTest(): Promise<void> {
   console.log(delivered ? "Test message delivered" : "Test message not delivered");
 }
 
+/** Records what a human decided about one of Night Crew's pull requests. */
+export async function decide(
+  { pr, decision }: Pick<CliArgs, "pr" | "decision">,
+  ledger: Ledger,
+  memory: Pick<ShiftMemory, "recordDecision">,
+): Promise<string> {
+  const entry = Object.values(ledger.entries).find((e) => e.pr === pr);
+  if (pr === undefined || !decision || !entry) {
+    throw new Error(`No work item with pull request ${pr} in the ledger`);
+  }
+  const { rule, file } = entry;
+  await memory.recordDecision({ rule, file, pr, decision, by: "cli" });
+  return `Recorded: pull request ${pr} (${rule} in ${file}) ${decision}`;
+}
+
 async function work(args: CliArgs): Promise<void> {
   const config = loadConfig();
   const fileLog = createLogger();
@@ -305,7 +349,9 @@ async function work(args: CliArgs): Promise<void> {
   const log = withListener(fileLog, alerter.listener);
   const ledger = loadLedger();
   const stopper = createStopper(log);
-  const deps = createCycleDeps({ config, log, ledger, stopper, save: () => saveLedger(ledger) });
+  const memory = guardMemory(openShiftMemory(), log);
+  const save = (): void => saveLedger(ledger);
+  const deps = createCycleDeps({ config, log, ledger, stopper, memory, save });
   const cycle = (options: CycleOptions) => runCycle(deps, options);
   const release = handleSignals(stopper);
   try {
@@ -337,12 +383,20 @@ export async function main(argv: string[]): Promise<void> {
     const config = loadConfig();
     const issues = await createSonar(config).searchIssues();
     console.log(scoutText(issues));
-    const ops = { exists: existsSync, recentlyChanged: git.recentlyChanged };
+    const memory = guardMemory(openShiftMemory(), createLogger());
+    const ops = {
+      exists: existsSync,
+      recentlyChanged: git.recentlyChanged,
+      memoryAdvice: adviseFrom(memory),
+    };
     console.log(await previewTriage(issues, config, loadLedger(), ops));
   } else if (args.command === "report") {
     await report(args);
   } else if (args.command === "notify-test") {
     await notifyTest();
+  } else if (args.command === "decide") {
+    // Not guarded: a decision that could not be saved must be reported.
+    console.log(await decide(args, loadLedger(), openShiftMemory()));
   } else {
     await work(args);
   }

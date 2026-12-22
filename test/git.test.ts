@@ -69,6 +69,21 @@ describe("git helpers", { timeout: 30_000 }, () => {
     expect(existsSync(join(first.dir, "wip.txt"))).toBe(true);
   });
 
+  it("measures a branch from where it left the base, with the changed hunk", async () => {
+    const { dir, baseSha } = await worktree();
+    writeFileSync(join(dir, "a.js"), "const a = 1;\nvar b = 2;\n");
+    await git.commitAll(dir, "fix");
+    writeFileSync(join(local, "other.js"), "later\n");
+    await git.commitAll(local, "main moves on");
+    const base = await git.mergeBase(dir, "main");
+    expect(base).toBe(baseSha);
+    expect(await git.changedHunk(dir, base, "a.js")).toEqual({
+      before: "var a = 1;\nvar b = 2;",
+      after: "const a = 1;\nvar b = 2;",
+    });
+    expect(await git.changedHunk(dir, "HEAD", "a.js")).toBeUndefined();
+  });
+
   it("bases a new worktree on the remote branch when it exists", async () => {
     const first = await worktree();
     writeFileSync(join(first.dir, "a.js"), "const a = 1;\n");

@@ -4,6 +4,12 @@ import type { PolicyConfig } from "../src/config.ts";
 import type { PullRequest } from "../src/integrations/github.ts";
 import type { TirionResult } from "../src/integrations/tirion.ts";
 import type { Ledger } from "../src/state/ledger.ts";
+import type {
+  DecisionInput,
+  ExampleInput,
+  OutcomeInput,
+  ShiftMemory,
+} from "../src/state/memory.ts";
 import {
   branchFor,
   itemId,
@@ -97,6 +103,27 @@ export const passingGate = {
   waitedMs: 0,
 };
 
+/** Shift Memory in arrays. */
+export function fakeMemory() {
+  const outcomes: OutcomeInput[] = [];
+  const decisions: DecisionInput[] = [];
+  const examples: ExampleInput[] = [];
+  const memory: ShiftMemory = {
+    recordOutcome: async (input) => void outcomes.push(input),
+    recordDecision: async (input) => void decisions.push(input),
+    recordExample: async (input) => void examples.push(input),
+    ruleStats: async (name) => ({
+      successes: outcomes.filter((o) => o.rule === name && o.outcome === "passed").length,
+      failures: outcomes.filter((o) => o.rule === name && o.outcome === "failed").length,
+      rejections: decisions.filter((d) => d.rule === name && d.decision === "rejected").length,
+    }),
+    examples: async (name, limit) =>
+      examples.filter((e) => e.rule === name).reverse().slice(0, limit),
+    forget: async () => {},
+  };
+  return { ...memory, outcomes, decisions, saved: examples };
+}
+
 /** Flow dependencies where every step succeeds. */
 export function fakeFlowDeps(dir: string) {
   return {
@@ -125,6 +152,10 @@ export function fakeFlowDeps(dir: string) {
       closePullRequest: vi.fn(async () => {}),
     },
     getRule: vi.fn(async () => rule),
+    prDiff: vi.fn<FlowDeps["prDiff"]>(async () => ({ files: ["lib/a.js"], added: 1, removed: 1 })),
+    changedHunk: vi.fn<FlowDeps["changedHunk"]>(async () => ({ before: "var a;", after: "let a;" })),
+    memory: fakeMemory(),
+    testedPaths: policy.testedPaths,
     sonarProjectKey: "me_target",
     subscription: true,
   } satisfies FlowDeps;

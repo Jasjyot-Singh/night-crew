@@ -13,6 +13,7 @@
     "status": "node src/cli.ts status",
     "report": "node src/cli.ts report",
     "notify-test": "node src/cli.ts notify-test",
+    "decide": "node src/cli.ts decide",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"

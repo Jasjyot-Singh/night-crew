@@ -130,6 +130,34 @@ export async function diffStats(dir: string, baseRef: string): Promise<DiffStats
   return stats;
 }
 
+/** Where `HEAD` left `ref`, so that later commits on `ref` do not count as changes. */
+export async function mergeBase(dir: string, ref: string): Promise<string> {
+  return (await git(dir, ["merge-base", ref, "HEAD"])).trim();
+}
+
+const MAX_HUNK_LINES = 30;
+
+/** The first changed hunk of `file` against `baseRef`, each side at most 30 lines. */
+export async function changedHunk(
+  dir: string,
+  baseRef: string,
+  file: string,
+): Promise<{ before: string; after: string } | undefined> {
+  const out = await git(dir, ["diff", "--no-color", "--no-ext-diff", "--unified=2", baseRef, "--", file]);
+  const lines = out.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("@@"));
+  if (start < 0) return undefined;
+  const end = lines.findIndex((line, i) => i > start && line.startsWith("@@"));
+  const hunk = lines.slice(start + 1, end < 0 ? undefined : end);
+  const side = (sign: string): string =>
+    hunk
+      .filter((line) => line.startsWith(" ") || line.startsWith(sign))
+      .slice(0, MAX_HUNK_LINES)
+      .map((line) => line.slice(1).replace(/\r$/, ""))
+      .join("\n");
+  return { before: side("-"), after: side("+") };
+}
+
 /** Returns the new commit's sha, or `undefined` when there is nothing to commit. */
 export async function commitAll(dir: string, message: string): Promise<string | undefined> {
   await git(dir, ["add", "-A"]);

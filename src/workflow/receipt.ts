@@ -1,3 +1,4 @@
+import type { TrustScore } from "../agents/trust.ts";
 import type { TrailEntry } from "../state/checkpoints.ts";
 import type { Attempt, DiffStats, WorkItem } from "../types.ts";
 
@@ -17,7 +18,20 @@ export interface ReceiptInput {
   /** Tirion runs on a subscription, so its cost is an estimate that nobody is billed. */
   subscription: boolean;
   commit?: string;
+  trust?: TrustScore;
   trail: TrailEntry[];
+}
+
+function trustLines({ trust }: ReceiptInput): string[] {
+  if (!trust) return [];
+  const head = `**Trust Score: ${trust.score}/100 (${trust.level})**`;
+  return [head, ...trust.reasons.map((reason) => `- ${reason}`), ""];
+}
+
+/** The entries of the running attempt: what follows the last attempt's `final`. */
+function currentTrail(trail: TrailEntry[]): TrailEntry[] {
+  const start = trail.findLastIndex((entry) => entry.name === "final") + 1;
+  return trail.slice(start).filter((entry) => entry.name !== "input");
 }
 
 export const receiptMarker = (itemId: string): string => `<!-- nightcrew:${itemId} -->`;
@@ -67,6 +81,7 @@ export function buildReceipt(input: ReceiptInput): string {
     "### 🌙 Night Crew receipt",
     `Rule \`${item.rule}\` (${ruleName}) in \`${item.file}\`, attempt ${attempt}.`,
     "",
+    ...trustLines(input),
     "**Issues**",
     ...item.issues.map((i) => `- line ${i.line ?? "?"}: ${i.message}`),
     "",
@@ -75,6 +90,6 @@ export function buildReceipt(input: ReceiptInput): string {
     ...resultLines(input),
     "",
     "**Step trail**",
-    ...trail.map(({ name, at }) => `- ${at} ${name}`),
+    ...currentTrail(trail).map(({ name, at }) => `- ${at} ${name}`),
   ].join("\n");
 }

@@ -74,13 +74,14 @@ describe("readEvents", () => {
     expect(readEvents(join(temp(), "none"), now)).toEqual([]);
   });
 
-  it("defaults to the latest shift_start of the last 24 hours", () => {
-    expect(defaultSince(temp(), now).toISOString()).toBe("2026-12-22T06:00:00.000Z");
+  it("defaults to the earliest shift_start of the last 16 hours", () => {
+    expect(defaultSince(temp(), now).toISOString()).toBe("2026-12-22T14:00:00.000Z");
     write("2026-12-22.jsonl", [
+      record("2026-12-22T13:00:00Z", "shift_start"),
       record("2026-12-22T20:00:00Z", "shift_start"),
       record("2026-12-22T22:00:00Z", "shift_start"),
     ]);
-    expect(defaultSince(temp(), now).toISOString()).toBe("2026-12-22T22:00:00.000Z");
+    expect(defaultSince(temp(), now).toISOString()).toBe("2026-12-22T20:00:00.000Z");
   });
 });
 

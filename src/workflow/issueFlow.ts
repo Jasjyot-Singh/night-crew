@@ -22,6 +22,8 @@ import {
   type Published,
   type TestResult,
 } from "../agents/gatekeeper.ts";
+import { isUnder } from "../agents/triage.ts";
+import { TRUST_LEVELS, trustLabel, trustScore, type TrustScore } from "../agents/trust.ts";
 import type { Config } from "../config.ts";
 import { appendDrillLine, holdDrill, type Drills } from "../drills.ts";
 import type { GitHubClient } from "../integrations/github.ts";
@@ -38,6 +40,7 @@ import {
 } from "../state/checkpoints.ts";
 import { endAttempt, setStatus, startAttempt, upsertEntry, type Ledger } from "../state/ledger.ts";
 import type { Log } from "../state/logger.ts";
+import type { ShiftMemory } from "../state/memory.ts";
 import {
   STEPS,
   type DiffStats,
@@ -75,6 +78,13 @@ export interface FlowDeps {
     | "closePullRequest"
   >;
   getRule: SonarClient["getRule"];
+  /** The whole pull request against the base branch. */
+  prDiff: (dir: string) => Promise<DiffStats>;
+  /** The changed lines of one file against the base branch. */
+  changedHunk: (dir: string, file: string) => Promise<{ before: string; after: string } | undefined>;
+  /** Must not throw: see `guardMemory`. */
+  memory: ShiftMemory;
+  testedPaths: string[];
   sonarProjectKey: string;
   /** Tirion's cost is only an estimate under a subscription. */
   subscription: boolean;
@@ -108,6 +118,7 @@ interface FlowState extends StepResult {
   dir?: string;
   baseSha?: string;
   diff?: DiffStats;
+  prDiff?: DiffStats;
   costUsd?: number;
   commit?: string;
   testSummary?: string;
@@ -244,22 +255,51 @@ const gateStep: StepFn = async (state, context) => {
     throw new Error(`quality gate still pending after ${minutes} min`);
   }
   const { status: gateStatus, newIssues } = gate;
-  const next = { ...state, commit: published.sha, gateStatus, newIssues: newIssues.length };
+  const prDiff = await deps.prDiff(input.worktree.dir);
+  const next = { ...state, prDiff, commit: published.sha, gateStatus, newIssues: newIssues.length };
   if (gate.passed) return next;
   const reason = `quality gate ${gate.status} with ${gate.newIssues.length} new issue(s)`;
   return { ...next, failed: true, reason, feedback: feedbackFrom(gate) };
 };
 
-async function handOverPullRequest(state: FlowState, context: Context): Promise<void> {
+async function scoreTrust(state: FlowState, { item, deps }: Context): Promise<TrustScore> {
+  const { prDiff } = state;
+  return trustScore({
+    testsPassed: state.testSummary === "tests passed",
+    gateOk: state.gateStatus === "OK",
+    newIssues: state.newIssues ?? 0,
+    covered: deps.testedPaths.some((path) => isUnder(item.file, path)),
+    changedLines: prDiff && prDiff.added + prDiff.removed,
+    attempt: state.n,
+    rule: await deps.memory.ruleStats(item.rule),
+  });
+}
+
+async function labelPullRequest(
+  github: FlowDeps["github"],
+  pr: number,
+  { level }: TrustScore,
+): Promise<void> {
+  await github.removeLabel(pr, VERIFYING_LABEL);
+  for (const old of TRUST_LEVELS.filter((other) => other !== level)) {
+    await github.removeLabel(pr, trustLabel(old));
+  }
+  await github.addLabels(pr, ["night-crew", trustLabel(level)]);
+}
+
+async function handOverPullRequest(state: FlowState, context: Context): Promise<TrustScore> {
   const { item, deps } = context;
   const pr = await deps.github.findPullRequest(item.branch);
   if (!pr) throw new Error(`No pull request for branch ${item.branch}`);
   const { name } = await deps.getRule(item.rule);
-  const trail = readTrail(deps.checkpointDir(item.id)).filter((e) => e.name !== "input");
+  const trail = readTrail(deps.checkpointDir(item.id));
   // This step is checkpointed only after it returns, so the trail does not have it yet.
   trail.push({ name: "handover", at: new Date().toISOString() });
+  const trust = await scoreTrust(state, context);
   const receipt = buildReceipt({
     ...state,
+    diff: state.prDiff,
+    trust,
     item,
     ruleName: name,
     attempt: state.n,
@@ -271,8 +311,8 @@ async function handOverPullRequest(state: FlowState, context: Context): Promise<
   });
   await deps.github.upsertComment(pr.number, receiptMarker(item.id), receipt);
   await deps.github.updatePullRequest(pr.number, { title: pullRequestTitle(name, item.file) });
-  await deps.github.removeLabel(pr.number, VERIFYING_LABEL);
-  await deps.github.addLabels(pr.number, ["night-crew"]);
+  await labelPullRequest(deps.github, pr.number, trust);
+  return trust;
 }
 
 function logReady(context: Context): void {
@@ -282,9 +322,39 @@ function logReady(context: Context): void {
   deps.log({ ...event, data: { pr, url } });
 }
 
+function logAttemptFailed(state: FlowState, { item, deps }: Context): void {
+  const [feedback] = (state.feedback ?? "").split(/\r?\n/);
+  const event = { agent: "workflow", event: "attempt_failed", item: item.id, step: 6 };
+  const data = { reason: state.reason, feedback };
+  deps.log({ ...event, level: "warn", attempt: state.n, data });
+}
+
+/** Keeps the changed hunk of a success, as an example for later fixes of the rule. */
+async function rememberExample(state: FlowState, { item, deps }: Context): Promise<void> {
+  if (!state.dir) return;
+  try {
+    const hunk = await deps.changedHunk(state.dir, item.file);
+    if (hunk) await deps.memory.recordExample({ rule: item.rule, file: item.file, ...hunk });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const event = { agent: "memory", event: "memory_failed", item: item.id };
+    deps.log({ ...event, level: "warn", data: { operation: "changedHunk", error: message } });
+  }
+}
+
+async function rememberAttempt(state: FlowState, context: Context): Promise<void> {
+  const { item, deps } = context;
+  const { rule, file } = item;
+  const outcome = state.failed ? "failed" : "passed";
+  const { pr } = entryOf(context);
+  const attempt = state.n;
+  await deps.memory.recordOutcome({ rule, file, outcome, reason: state.reason, attempt, pr });
+  if (!state.failed) await rememberExample(state, context);
+}
+
 const handover: StepFn = async (state, context) => {
   const { item, deps } = context;
-  if (!state.failed) await handOverPullRequest(state, context);
+  const trust = state.failed ? undefined : await handOverPullRequest(state, context);
   endAttempt(deps.ledger, item.id, {
     outcome: state.failed ? "failed" : "passed",
     reason: state.reason,
@@ -293,9 +363,14 @@ const handover: StepFn = async (state, context) => {
     tirionCostUsd: state.costUsd,
     diff: state.diff,
   });
-  if (!state.failed) setStatus(deps.ledger, item.id, "ready");
+  if (trust) {
+    setStatus(deps.ledger, item.id, "ready");
+    entryOf(context).trustScore = trust.score;
+  }
   deps.save();
-  if (!state.failed) logReady(context);
+  if (state.failed) logAttemptFailed(state, context);
+  else logReady(context);
+  await rememberAttempt(state, context);
   return state;
 };
 
@@ -404,6 +479,10 @@ async function giveUp(context: Context): Promise<ItemResult> {
   setStatus(deps.ledger, item.id, "gave_up", reason);
   deps.save();
   deps.log({ agent: "workflow", event: "gave_up", level: "warn", item: item.id, data: { reason } });
+  const { rule, file } = item;
+  const attempt = entry.attempts.length;
+  const memory = { rule, file, outcome: "gave_up" as const, reason, attempt, pr: entry.pr };
+  await deps.memory.recordOutcome(memory);
   return finish(context, "gave_up");
 }
 
