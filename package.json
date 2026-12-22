@@ -17,7 +17,7 @@
     "bot": "node src/cli.ts bot",
     "dashboard": "node src/cli.ts dashboard",
     "test": "vitest run",
-    "coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

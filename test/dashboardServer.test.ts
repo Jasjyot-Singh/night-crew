@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -101,6 +101,53 @@ describe("dashboard server", () => {
     });
     expect((await fetch(`${base}/api/state`)).status).toBe(500);
     vi.restoreAllMocks();
+  });
+});
+
+describe("dashboard error paths", () => {
+  it("rejects when the port is already taken", async () => {
+    const { read } = setUp();
+    await serve(read);
+    const { port } = server?.address() as AddressInfo;
+    await expect(startDashboard({ port, page: "", read })).rejects.toThrow("EADDRINUSE");
+  });
+
+  it("warns and keeps answering when Shift Memory cannot be read", async () => {
+    const warn = vi.fn();
+    const memory = fakeMemory();
+    memory.ruleStats = async () => {
+      throw "locked";
+    };
+    const read = createStateReader({
+      config: {
+        policy,
+        budgets: { tirionCallsPerNight: 1, prsPerNight: 1, maxAttempts: 1 },
+        loop: { cycleMinutes: 1, heartbeatMinutes: 1, hours: 1, pushLogsMinutes: 0, itemsPerCycle: 1 },
+        target: { repo: "me/target" } as never,
+        sonar: { baseUrl: "https://sonar.example/", projectKey: "me target" } as never,
+      },
+      memory,
+      stateDir: join(temp(), "none"),
+      runsDir: join(temp(), "none"),
+      warn,
+    });
+    const data = await read();
+    expect(data.memory).toEqual([]);
+    expect(data.links).toEqual({
+      repoUrl: "https://github.com/me/target",
+      sonarUrl: "https://sonar.example/project/overview?id=me%20target",
+    });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("cannot read memory"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("locked"));
+  });
+
+  it("writes no snapshot when the state cannot be read", async () => {
+    const path = join(temp(), "snapshot.html");
+    const read = async () => {
+      throw new Error("boom");
+    };
+    await expect(exportSnapshot(path, loadPage(), read)).rejects.toThrow("boom");
+    expect(existsSync(path)).toBe(false);
   });
 });
 
