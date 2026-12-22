@@ -25,6 +25,7 @@ import {
   runCycle,
   runNight,
   type CycleDeps,
+  type NightState,
   type CycleOptions,
   type Stopper,
 } from "./loop/nightly.ts";
@@ -258,6 +259,7 @@ interface Shared {
   save: () => void;
   stopper: Stopper;
   memory: ShiftMemory;
+  night: NightState;
 }
 
 const checkpointDir = (itemId: string): string => join(STATE_DIR, "checkpoints", itemId);
@@ -274,7 +276,7 @@ function createGitHub(config: Config) {
 }
 
 function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
-  const { config, log, ledger, save, stopper, memory } = shared;
+  const { config, log, ledger, save, stopper, memory, night } = shared;
   const { target, policy, tirion } = config;
   const baseRef = `origin/${target.baseBranch}`;
   const github = createGitHub(config);
@@ -304,6 +306,9 @@ function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
       (await git.headMessage(dir)).includes(`Night Crew attempt ${attempt}.`),
     resetHard: git.resetHard,
     fix: (input) => fix({ ...input, deps: fixDeps }),
+    tirionRan: () => {
+      night.consecutiveUnavailable = 0;
+    },
     test: (worktree) => runTests(worktree, target),
     publish: (input) => publish(input, publishDeps),
     awaitGate: (input) =>
@@ -324,7 +329,7 @@ function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
 }
 
 function createCycleDeps(shared: Shared): CycleDeps {
-  const { config, log, ledger, save, stopper } = shared;
+  const { config, log, ledger, save, stopper, night } = shared;
   const { target, policy } = config;
   const sonar = createSonar(config);
   const flow = createFlowDeps(shared, sonar);
@@ -343,6 +348,7 @@ function createCycleDeps(shared: Shared): CycleDeps {
     log,
     now: () => new Date(),
     stopper,
+    night,
     pause: { isPaused, sleep },
   };
 }
@@ -465,7 +471,8 @@ async function work(args: CliArgs): Promise<void> {
   const memory = guardMemory(rawMemory, log);
   await backfillMemory(ledger, memory, log);
   const save = (): void => saveLedger(ledger);
-  const deps = createCycleDeps({ config, log, ledger, stopper, memory, save });
+  const nightState: NightState = { consecutiveUnavailable: 0 };
+  const deps = createCycleDeps({ config, log, ledger, stopper, memory, save, night: nightState });
   const cycle = (options: CycleOptions) => runCycle(deps, options);
   const release = handleSignals(stopper);
   // The unguarded memory: the bot must tell the owner when `/forget` failed.
@@ -477,7 +484,8 @@ async function work(args: CliArgs): Promise<void> {
       await cycle(args);
       return;
     }
-    const night = { cycle, ledger, log, stopper, sleep, checkpointDir, loop: config.loop };
+    const loop = config.loop;
+    const night = { cycle, ledger, log, stopper, sleep, checkpointDir, loop, night: nightState };
     const morningReport = async (): Promise<void> => {
       await alerter.flush();
       await publishReport({ ledger, now: deps.now(), send: phone.send });

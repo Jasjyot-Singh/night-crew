@@ -66,6 +66,8 @@ export interface FlowDeps {
   hasAttemptCommit: (dir: string, attempt: number) => Promise<boolean>;
   resetHard: (dir: string, ref: string) => Promise<void>;
   fix: (input: FixInput) => Promise<FixResult>;
+  /** Called after every Tirion run that got to work, whether or not its fix was accepted. */
+  tirionRan?: () => void;
   test: (worktree: { dir: string }) => Promise<TestResult>;
   publish: (input: PublishInput) => Promise<Published>;
   awaitGate: (input: { pr: number; sha: string }) => Promise<GateResult>;
@@ -221,6 +223,7 @@ const fixStep: StepFn = async (state, context) => {
   const event = { agent: "fixer", event: "tirion_done", item: item.id, step: 3, attempt: state.n };
   deps.log({ ...event, data, message });
   if (couldNotRun(result)) throw unavailable(deps, failureText(result.tirion));
+  deps.tirionRan?.();
   const next = { ...state, diff: result.diff, costUsd };
   if (result.ok) {
     if (!deps.drills?.gateFail || state.n !== 1) return next;

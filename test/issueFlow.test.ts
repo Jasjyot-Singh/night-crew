@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fix, type FixDeps } from "../src/agents/fixer.ts";
 import { TirionStartError } from "../src/integrations/tirion.ts";
 import { guardMemory } from "../src/state/memory.ts";
@@ -227,6 +227,17 @@ describe("runItem", () => {
     expect(deps.prepare).toHaveBeenCalledTimes(1);
     expect(deps.ledger.entries[item.id].attempts).toHaveLength(1);
     expect(deps.ledger.counters.tirionCalls).toBe(1);
+  });
+
+  it.each([
+    ["a run that did work", { modelSteps: 3 }, true],
+    ["a run that never worked", { modelSteps: 0 }, false],
+  ])("reports %s to tirionRan: %j", async (_, extra, ran) => {
+    const deps = fakeFlowDeps(temp());
+    const tirionRan = vi.fn();
+    deps.fix.mockResolvedValueOnce(failedRun(extra));
+    await runItem(item, { ...deps, tirionRan }).catch(() => undefined);
+    expect(tirionRan.mock.calls.length > 0).toBe(ran);
   });
 
   it("treats a binary that cannot start the same way", async () => {

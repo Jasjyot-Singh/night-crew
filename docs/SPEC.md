@@ -370,12 +370,14 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
 - `runCycle(deps, { limit? })`: ensureClone → install deps once per cycle → scout → triage → for
   each queued item (up to `limit`, and while budgets allow) `runItem`. An error from `runItem` is
   logged as `item_error` (warn) and the next item runs; the failed one is resumed in a later cycle.
-  Returns a summary. If three items in a row fail with `Tirion could not run` in one cycle, the
-  cycle stops and logs `tirion_unavailable` (error level) with the last error.
+  Returns a summary. Items that fail with `Tirion could not run` are counted in a row across cycles
+  (the night's state, in `CycleDeps`); a Tirion run that gets to work resets the count. At 3 in a
+  row the cycle stops and `tirion_unavailable` (error level) is logged with the last error, once
+  per streak. Later cycles still try, and stop at their first such failure without logging it again.
 - `runNight(deps, { hours })`: log `shift_start`; start heartbeat; repeat `runCycle`, then sleep
   until the next cycle (`cycleMinutes`). Each cycle's `limit` is `loop.itemsPerCycle`; a resumed
   item counts inside it and runs first. Heartbeats carry `nextCycleAt` and, once a cycle has
-  finished, `queued` (items left after it). Stop when `hours` elapsed, when a `STOP` file exists in
+  finished, `queued` (items left after it), and `consecutiveUnavailable` while it is above 0. Stop when `hours` elapsed, when a `STOP` file exists in
   the project root (log `stop_requested`, finish the current step), or on SIGINT/SIGTERM (finish
   current step gracefully on the first signal, exit on the second). Log `shift_end` with totals.
 - On process start, if the ledger has an `in_progress` entry, log `restart_detected` with the item

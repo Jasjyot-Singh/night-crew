@@ -53,6 +53,7 @@ function nightDeps() {
     stopper: createStopper(log, "STOP", () => false),
     checkpointDir: () => "no-such-dir",
     loop: { cycleMinutes: 20, heartbeatMinutes: 5, itemsPerCycle: 2, pushLogsMinutes: 60 },
+    night: { consecutiveUnavailable: 0 },
   } satisfies NightDeps;
 }
 
@@ -121,6 +122,7 @@ describe("pause", () => {
       now: () => new Date(0),
       stopper: createStopper(log, "STOP", () => false),
       pause: { isPaused: () => paused, sleep },
+      night: { consecutiveUnavailable: 0 },
     });
     expect(result.ready).toBe(2);
     expect(sleep).toHaveBeenCalledTimes(3);

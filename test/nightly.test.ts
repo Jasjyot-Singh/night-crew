@@ -28,6 +28,7 @@ function cycleDeps() {
     log,
     now: () => new Date(0),
     stopper: createStopper(log, "STOP", () => false),
+    night: { consecutiveUnavailable: 0 },
   } satisfies CycleDeps;
 }
 
@@ -88,10 +89,51 @@ describe("runCycle", () => {
     deps.runItem
       .mockRejectedValueOnce(down)
       .mockRejectedValueOnce(down)
-      .mockResolvedValueOnce({ status: "ready" })
+      .mockImplementationOnce(async () => {
+        deps.night.consecutiveUnavailable = 0;
+        return { status: "ready" };
+      })
       .mockRejectedValueOnce(down);
     expect(await runCycle(deps)).not.toHaveProperty("stopped");
     expect(deps.runItem).toHaveBeenCalledTimes(4);
+    expect(deps.night.consecutiveUnavailable).toBe(1);
+  });
+
+  const alerts = (deps: ReturnType<typeof cycleDeps>) =>
+    deps.log.mock.calls.filter(([e]) => e.event === "tirion_unavailable");
+
+  it("carries the count across cycles and logs it once while every cycle keeps trying", async () => {
+    const deps = cycleDeps();
+    deps.runItem.mockRejectedValue(new TirionUnavailableError("limit"));
+    expect(await runCycle(deps, { limit: 2 })).not.toHaveProperty("stopped");
+    expect(alerts(deps)).toHaveLength(0);
+    expect(await runCycle(deps, { limit: 2 })).toMatchObject({ errors: 1, stopped: "tirion_unavailable" });
+    expect(await runCycle(deps, { limit: 2 })).toMatchObject({ errors: 1, stopped: "tirion_unavailable" });
+    expect(deps.runItem).toHaveBeenCalledTimes(4);
+    expect(alerts(deps)).toHaveLength(1);
+  });
+
+  it("alerts again for a new streak after a run that worked", async () => {
+    const deps = cycleDeps();
+    const down = new TirionUnavailableError("down");
+    deps.runItem.mockRejectedValue(down);
+    await runCycle(deps);
+    deps.runItem.mockImplementationOnce(async () => {
+      deps.night.consecutiveUnavailable = 0;
+      return { status: "ready" };
+    });
+    await runCycle(deps, { limit: 1 });
+    expect(deps.night.consecutiveUnavailable).toBe(0);
+    await runCycle(deps);
+    expect(alerts(deps)).toHaveLength(2);
+  });
+
+  it("keeps the count over an item that did not get to run Tirion", async () => {
+    const deps = cycleDeps();
+    deps.night.consecutiveUnavailable = 2;
+    deps.runItem.mockRejectedValueOnce(new Error("network down"));
+    await runCycle(deps, { limit: 2 });
+    expect(deps.night.consecutiveUnavailable).toBe(2);
   });
 
   it("starts no item after a stop request", async () => {
@@ -117,6 +159,7 @@ function nightDeps() {
     stopper: createStopper(log, "STOP", () => stop.file),
     checkpointDir: () => "no-such-dir",
     loop: { cycleMinutes: 20, heartbeatMinutes: 5, itemsPerCycle: 2 },
+    night: { consecutiveUnavailable: 0 },
   } satisfies NightDeps;
   const logged = () => log.mock.calls.map(([e]) => e.event);
   return { deps, stop, logged, log };
@@ -152,6 +195,22 @@ describe("runNight", () => {
     expect(beats[0].data).toMatchObject({ queued: 3, nextCycleAt: new Date(20 * 60_000).toISOString() });
     // The failed second cycle keeps the last known count.
     expect(beats.at(-1)?.data).toMatchObject({ queued: 3, nextCycleAt: new Date(40 * 60_000).toISOString() });
+    vi.useRealTimers();
+  });
+
+  it("puts consecutiveUnavailable in the heartbeat only while above 0", async () => {
+    vi.useFakeTimers();
+    const { deps, log } = nightDeps();
+    deps.cycle.mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(5 * 60_000);
+      deps.night.consecutiveUnavailable = 3;
+      vi.advanceTimersByTime(5 * 60_000);
+      return summary;
+    });
+    await runNight(deps, { hours: 0.1 });
+    const [before, during] = log.mock.calls.map(([e]) => e).filter((e) => e.event === "heartbeat");
+    expect(before.data).not.toHaveProperty("consecutiveUnavailable");
+    expect(during.data).toMatchObject({ consecutiveUnavailable: 3 });
     vi.useRealTimers();
   });
 

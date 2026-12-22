@@ -74,7 +74,14 @@ export interface Pause {
   sleep: (ms: number) => Promise<void>;
 }
 
+/** What the night remembers from one cycle to the next. */
+export interface NightState {
+  /** Items in a row that Tirion could not run; a run that works resets it. */
+  consecutiveUnavailable: number;
+}
+
 export interface CycleDeps {
+  night: NightState;
   pause?: Pause;
   ensureClone: () => Promise<void>;
   install: () => Promise<void>;
@@ -135,22 +142,28 @@ async function holdWhilePaused(deps: CycleDeps, deadline: number): Promise<void>
   }
 }
 
+/** Alerts once per streak; while it lasts, a cycle stops at its first failing item. */
+function countUnavailable(error: string, deps: CycleDeps, summary: CycleSummary): void {
+  deps.night.consecutiveUnavailable += 1;
+  const inRow = deps.night.consecutiveUnavailable;
+  if (inRow < MAX_UNAVAILABLE_IN_ROW) return;
+  summary.stopped = "tirion_unavailable";
+  if (inRow === MAX_UNAVAILABLE_IN_ROW) {
+    deps.log({ agent: "loop", event: "tirion_unavailable", level: "error", data: { error } });
+  }
+}
+
 async function runQueue(
   items: WorkItem[],
   deps: CycleDeps,
   summary: CycleSummary,
   deadline: number,
 ): Promise<void> {
-  let unavailableInRow = 0;
   for (const item of items) {
     await holdWhilePaused(deps, deadline);
     if (deps.stopper.shouldStop() || deps.now().getTime() >= deadline) return;
     const error = await runOne(item, deps, summary);
-    unavailableInRow = error === undefined ? 0 : unavailableInRow + 1;
-    if (unavailableInRow >= MAX_UNAVAILABLE_IN_ROW) {
-      summary.stopped = "tirion_unavailable";
-      deps.log({ agent: "loop", event: "tirion_unavailable", level: "error", data: { error } });
-    }
+    if (error !== undefined) countUnavailable(error, deps, summary);
     if (summary.stopped) return;
   }
 }
@@ -200,6 +213,8 @@ export interface NightDeps {
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
   stopper: Stopper;
+  /** The same object the cycles get, for the heartbeat. */
+  night: NightState;
   checkpointDir: (itemId: string) => string;
   loop: {
     cycleMinutes: number;
@@ -262,7 +277,7 @@ export interface NightOptions {
 }
 
 export async function runNight(deps: NightDeps, options: NightOptions): Promise<void> {
-  const { log, ledger, loop } = deps;
+  const { log, ledger, loop, night } = deps;
   const { hours, endsAt, resumed } = options;
   const deadline = endsAt ? Date.parse(endsAt) : deps.now().getTime() + hours * 60 * MINUTE_MS;
   if (resumed) log({ agent: "loop", event: "shift_resumed", data: { endsAt } });
@@ -275,6 +290,9 @@ export async function runNight(deps: NightDeps, options: NightOptions): Promise<
     ...statusCounts(ledger),
     queued,
     nextCycleAt,
+    ...(night.consecutiveUnavailable > 0
+      ? { consecutiveUnavailable: night.consecutiveUnavailable }
+      : {}),
     ...(deps.isPaused?.() ? { state: "paused" } : {}),
   }));
   const { pushLogs } = deps;
