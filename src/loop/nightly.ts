@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { groupIssues } from "../agents/scout.ts";
 import { triage, type TriageInput } from "../agents/triage.ts";
 import type { PolicyConfig } from "../config.ts";
+import { startLogPushes } from "./logPush.ts";
 import { loadCheckpoint } from "../state/checkpoints.ts";
 import { resetNightCountersIfNewNight, type Ledger } from "../state/ledger.ts";
 import { startHeartbeat, type Log } from "../state/logger.ts";
@@ -67,7 +68,14 @@ export function handleSignals(
   };
 }
 
+/** The owner's `/pause`: the item in flight is finished, no new one starts. */
+export interface Pause {
+  isPaused: () => boolean;
+  sleep: (ms: number) => Promise<void>;
+}
+
 export interface CycleDeps {
+  pause?: Pause;
   ensureClone: () => Promise<void>;
   install: () => Promise<void>;
   scout: () => Promise<SonarIssue[]>;
@@ -120,6 +128,13 @@ async function runOne(
   return undefined;
 }
 
+async function holdWhilePaused(deps: CycleDeps, deadline: number): Promise<void> {
+  const { pause, stopper, now } = deps;
+  while (pause?.isPaused() && !stopper.shouldStop() && now().getTime() < deadline) {
+    await pause.sleep(SLEEP_SLICE_MS);
+  }
+}
+
 async function runQueue(
   items: WorkItem[],
   deps: CycleDeps,
@@ -128,6 +143,7 @@ async function runQueue(
 ): Promise<void> {
   let unavailableInRow = 0;
   for (const item of items) {
+    await holdWhilePaused(deps, deadline);
     if (deps.stopper.shouldStop() || deps.now().getTime() >= deadline) return;
     const error = await runOne(item, deps, summary);
     unavailableInRow = error === undefined ? 0 : unavailableInRow + 1;
@@ -185,7 +201,10 @@ export interface NightDeps {
   sleep: (ms: number) => Promise<void>;
   stopper: Stopper;
   checkpointDir: (itemId: string) => string;
-  loop: { cycleMinutes: number; heartbeatMinutes: number };
+  loop: { cycleMinutes: number; heartbeatMinutes: number; pushLogsMinutes?: number };
+  isPaused?: () => boolean;
+  /** Commits and pushes the logs; must not throw. */
+  pushLogs?: () => Promise<void>;
   /** Writes and sends the morning report once the shift is over. */
   report?: () => Promise<void>;
 }
@@ -225,12 +244,28 @@ async function guardedCycle(deps: NightDeps, deadline: number): Promise<void> {
   }
 }
 
-export async function runNight(deps: NightDeps, { hours }: { hours: number }): Promise<void> {
+export interface NightOptions {
+  hours: number;
+  /** When the shift ends, if it is not `hours` from now. */
+  endsAt?: string;
+  /** The shift was started by an earlier process. */
+  resumed?: boolean;
+}
+
+export async function runNight(deps: NightDeps, options: NightOptions): Promise<void> {
   const { log, ledger, loop } = deps;
-  const deadline = deps.now().getTime() + hours * 60 * MINUTE_MS;
-  log({ agent: "loop", event: "shift_start", data: { hours } });
+  const { hours, endsAt, resumed } = options;
+  const deadline = endsAt ? Date.parse(endsAt) : deps.now().getTime() + hours * 60 * MINUTE_MS;
+  if (resumed) log({ agent: "loop", event: "shift_resumed", data: { endsAt } });
+  else log({ agent: "loop", event: "shift_start", data: { hours } });
   reportRestart(ledger, log, deps.checkpointDir);
-  const stopHeartbeat = startHeartbeat(log, loop.heartbeatMinutes * MINUTE_MS, () => statusCounts(ledger));
+  const stopHeartbeat = startHeartbeat(log, loop.heartbeatMinutes * MINUTE_MS, () => ({
+    ...statusCounts(ledger),
+    ...(deps.isPaused?.() ? { state: "paused" } : {}),
+  }));
+  const { pushLogs } = deps;
+  const everyMs = pushLogs ? (loop.pushLogsMinutes ?? 0) * MINUTE_MS : 0;
+  const stopLogPushes = startLogPushes(async () => pushLogs?.(), everyMs);
   try {
     while (!deps.stopper.shouldStop() && deps.now().getTime() < deadline) {
       const nextAt = deps.now().getTime() + loop.cycleMinutes * MINUTE_MS;
@@ -241,5 +276,7 @@ export async function runNight(deps: NightDeps, { hours }: { hours: number }): P
     stopHeartbeat();
     log({ agent: "loop", event: "shift_end", data: statusCounts(ledger) });
     await guardedReport(deps);
+    // Last, so that the report and the end of the shift are pushed too.
+    await stopLogPushes();
   }
 }

@@ -43,6 +43,7 @@ describe("loadConfig", () => {
     ["policy", "recentChangeHours", -1],
     ["budgets", "maxAttempts", 0],
     ["loop", "hours", 0],
+    ["loop", "pushLogsMinutes", -1],
     ["tirion", "extraArgs", null],
   ])("rejects a wrong %s.%s", (section, field, value) => {
     expect(loadWith(section, field, value)).toThrow(`"${section}.${field}" must be`);

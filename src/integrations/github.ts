@@ -48,6 +48,11 @@ export interface GitHubClient {
   updatePullRequest(number: number, changes: { title: string }): Promise<void>;
   closePullRequest(number: number, comment?: string): Promise<void>;
   listCheckRuns(sha: string): Promise<CheckRun[]>;
+  getPullRequest(number: number): Promise<PullRequest>;
+  /** Squash-merges, only while the head is still `sha`. */
+  mergePullRequest(number: number, sha: string): Promise<void>;
+  /** A branch that is already gone is not an error. */
+  deleteBranch(branch: string): Promise<void>;
 }
 
 interface RawPullRequest {
@@ -255,6 +260,25 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
         page += 1;
       } while (runs.length < total);
       return runs;
+    },
+
+    async getPullRequest(number) {
+      return toPullRequest(await call<RawPullRequest>("GET", `/repos/${repo}/pulls/${number}`));
+    },
+
+    async mergePullRequest(number, sha) {
+      const input = { merge_method: "squash", sha };
+      await request("PUT", `/repos/${repo}/pulls/${number}/merge`, input);
+    },
+
+    async deleteBranch(branch) {
+      const ref = branch.split("/").map(encodeURIComponent).join("/");
+      try {
+        await request("DELETE", `/repos/${repo}/git/refs/heads/${ref}`);
+      } catch (error) {
+        // GitHub answers 422 for a ref that does not exist.
+        if (!(error instanceof HttpError && [404, 422].includes(error.status))) throw error;
+      }
     },
   };
 }

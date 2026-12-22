@@ -4,10 +4,10 @@ import {
   type MemoryQuery,
   type MemoryRecord,
 } from "@future-agi/omega-memory";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
 import { writeJsonAtomic } from "./ledger.ts";
-import type { Log } from "./logger.ts";
+import { localDate, type Log } from "./logger.ts";
 
 const DEFAULT_PATH = "state/memory.json";
 /** More than a night can write, so a search never cuts a rule's examples short. */
@@ -185,17 +185,92 @@ export function canSymlink(path: string): boolean {
   return true;
 }
 
+const fallbackPath = (path: string): string => path.replace(/\.json$/, ".fallback.json");
+
+const omegaStore = (path: string): RecordStore =>
+  new FileMemoryStore(path, { embedder: null, lexical: true });
+
 /**
  * Shift Memory in a file, with Omega's lexical recall only (no embedding model). Where
  * `FileMemoryStore` cannot write, the records go to `<name>.fallback.json`, which stays in use
- * once it exists so that nothing is forgotten.
+ * until `startShiftMemory` has migrated it so that nothing is forgotten.
  */
-export function openShiftMemory(path = DEFAULT_PATH): ShiftMemory {
-  const fallback = path.replace(/\.json$/, ".fallback.json");
-  return createShiftMemory(() => {
-    if (existsSync(fallback) || !canSymlink(path)) return jsonStore(fallback);
-    return new FileMemoryStore(path, { embedder: null, lexical: true });
-  });
+export function openShiftMemory(path = DEFAULT_PATH, canLink = canSymlink): ShiftMemory {
+  const fallback = fallbackPath(path);
+  return createShiftMemory(() =>
+    existsSync(fallback) || !canLink(path) ? jsonStore(fallback) : omegaStore(path),
+  );
+}
+
+/** A record without what a store assigns itself, with its keys in a fixed order. */
+function identity({ content, tags, metadata }: MemoryRecord): string {
+  const sorted = Object.entries(metadata ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify([content, tags, sorted]);
+}
+
+/** Copies the records `target` does not have yet; returns how many. */
+async function copyRecords(source: RecordStore, target: RecordStore): Promise<number> {
+  const present = new Map<string, number>();
+  for (const key of (await target.list()).map(identity)) present.set(key, (present.get(key) ?? 0) + 1);
+  // Oldest first, so that the newest stays the newest.
+  const records = (await source.list()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  let copied = 0;
+  for (const found of records) {
+    const key = identity(found);
+    const left = present.get(key) ?? 0;
+    if (left > 0) {
+      present.set(key, left - 1);
+      continue;
+    }
+    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = found;
+    await target.put(input);
+    copied += 1;
+  }
+  return copied;
+}
+
+/** A name for the migrated file that does not overwrite an earlier one. */
+function migratedPath(path: string, now: Date): string {
+  const base = path.replace(/\.json$/, `.fallback.migrated-${localDate(now)}`);
+  let candidate = `${base}.json`;
+  for (let n = 2; existsSync(candidate); n += 1) candidate = `${base}-${n}.json`;
+  return candidate;
+}
+
+async function migrate(path: string, log: Log, now: Date): Promise<void> {
+  const fallback = fallbackPath(path);
+  try {
+    const count = await copyRecords(jsonStore(fallback), omegaStore(path));
+    const renamed = migratedPath(path, now);
+    renameSync(fallback, renamed);
+    log({ agent: "memory", event: "memory_migrated", data: { count, renamed } });
+  } catch (error) {
+    // The fallback file stays, and with it the fallback backend.
+    const message = error instanceof Error ? error.message : String(error);
+    const data = { operation: "migrate", error: message };
+    log({ agent: "memory", event: "memory_failed", level: "warn", data });
+  }
+}
+
+export interface StartMemoryOptions {
+  path?: string;
+  canLink?: (path: string) => boolean;
+  now?: () => Date;
+}
+
+/**
+ * `openShiftMemory` for the start of a process: moves a fallback file into the real store where
+ * symlinks work now, and logs which backend is used.
+ */
+export async function startShiftMemory(
+  log: Log,
+  { path = DEFAULT_PATH, canLink = canSymlink, now = () => new Date() }: StartMemoryOptions = {},
+): Promise<ShiftMemory> {
+  const linkable = canLink(path);
+  if (linkable && existsSync(fallbackPath(path))) await migrate(path, log, now());
+  const backend = linkable && !existsSync(fallbackPath(path)) ? "omega-file" : "fallback";
+  log({ agent: "memory", event: "memory_backend", data: { backend } });
+  return openShiftMemory(path, canLink);
 }
 
 /** Memory must never stop a fix: a failing call logs a warning and answers as if nothing is known. */

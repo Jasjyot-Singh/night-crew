@@ -2,7 +2,7 @@ import type { PolicyConfig } from "../config.ts";
 import type { Ledger } from "../state/ledger.ts";
 import type { Log } from "../state/logger.ts";
 import type { ShiftMemory } from "../state/memory.ts";
-import type { WorkItem } from "../types.ts";
+import { isDone, type WorkItem } from "../types.ts";
 
 export interface TriageInput {
   items: WorkItem[];
@@ -79,7 +79,7 @@ export async function triage(input: TriageInput): Promise<TriageResult> {
   const downgraded = new Set<string>();
   for (const item of input.items) {
     const status = input.ledger.entries[item.id]?.status;
-    if (status === "ready" || status === "gave_up") continue;
+    if (isDone(status)) continue;
     let reason = await policyReason(item, input);
     const advice = reason ? undefined : await input.memoryAdvice?.(item);
     reason ??= advice?.skip;

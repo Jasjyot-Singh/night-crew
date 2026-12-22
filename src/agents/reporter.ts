@@ -100,17 +100,19 @@ function sortItems(ledger: Ledger, events: LogRecord[]): Items {
   const first = events.find((e) => e.event === "shift_start") ?? events[0];
   const start = first ? Date.parse(first.ts) : Infinity;
   const entries = Object.values(ledger.entries);
-  const finished = (status: ItemStatus) =>
-    entries.filter((e) => e.status === status && Date.parse(e.updatedAt) >= start);
+  const finished = (...statuses: ItemStatus[]) =>
+    entries.filter((e) => statuses.includes(e.status) && Date.parse(e.updatedAt) >= start);
   return {
-    ready: finished("ready"),
+    ready: finished("ready", "merged", "rejected"),
     gaveUp: finished("gave_up"),
     unfinished: entries.filter((e) => e.status === "queued" || e.status === "in_progress"),
   };
 }
 
-const readyLine = (e: LedgerEntry): string =>
-  `- ${e.rule} in ${e.file}: ${e.prUrl ?? "no PR link"} (${e.attempts.length} attempt(s))`;
+function readyLine(e: LedgerEntry): string {
+  const decided = e.status === "ready" ? "" : `, ${e.status}`;
+  return `- ${e.rule} in ${e.file}: ${e.prUrl ?? "no PR link"} (${e.attempts.length} attempt(s)${decided})`;
+}
 
 /** What the last triage queued and the night has not finished since. */
 function queueLine(events: LogRecord[]): string[] {

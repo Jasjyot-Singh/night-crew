@@ -30,7 +30,7 @@ This file is the source of truth for the implementation. Build exactly this.
 
 ```
 src/
-  cli.ts                  # entry: `run`, `once`, `scout`, `status`, `report`, `notify-test`
+  cli.ts                  # entry: `run`, `once`, `scout`, `status`, `report`, `notify-test`, `bot`
   config.ts               # load + validate nightcrew.config.json and env
   types.ts                # shared types (Issue, WorkItem, LedgerEntry, StepResult, ...)
   state/logger.ts         # runs/<date>.jsonl + runs/<date>.log + heartbeat
@@ -42,6 +42,9 @@ src/
   integrations/git.ts     # git worktree/branch/commit/push/diff helpers
   integrations/tirion.ts  # Tirion headless runner (Omega CommandSubagentRunner)
   integrations/telegram.ts # phone messages through the Telegram Bot API
+  integrations/telegramBot.ts # the owner's buttons and commands
+  state/shift.ts          # state/shift.json
+  loop/logPush.ts         # commit and push runs/ and reports/
   agents/scout.ts         # fetch + normalise + group issues
   agents/triage.ts        # safety policy -> work queue + skipped list
   agents/fixer.ts         # prompt building + Tirion call + diff guard
@@ -56,6 +59,7 @@ runs/                     # logs (committed)
 state/                    # ledger + checkpoints (git-ignored)
 reports/                  # morning reports, one per local date
 workspace/                # target clone + worktrees (git-ignored)
+scripts/night.ps1         # Windows supervisor
 nightcrew.config.json
 ```
 
@@ -86,11 +90,13 @@ naming the field):
     "recentChangeHours": 24
   },
   "budgets": { "tirionCallsPerNight": 60, "prsPerNight": 15, "maxAttempts": 3 },
-  "loop": { "cycleMinutes": 20, "heartbeatMinutes": 5, "hours": 8 },
+  "loop": { "cycleMinutes": 20, "heartbeatMinutes": 5, "hours": 8, "pushLogsMinutes": 60 },
   "tirion": { "command": "tirion", "timeoutSec": 900, "extraArgs": [],
     "env": { "TIRION_BUILD_PROVIDER_PROFILE": "claude_code", "TIRION_BUILD_BASE_MODEL": "claude-sonnet-5-6" } }
 }
 ```
+
+`loop.pushLogsMinutes` is optional (default 60; 0 turns log pushes off, see 8.2).
 
 `tirion.env` is optional (default `{}`): an object of string values added to Tirion's environment
 (see 5.5), for example its provider settings.
@@ -108,7 +114,7 @@ export interface SonarIssue { key: string; rule: string; severity: string; type:
   file: string; line?: number; message: string; effort?: string; }   // file = path inside repo
 export interface WorkItem { id: string; rule: string; file: string; issues: SonarIssue[];
   branch: string; }  // one item = one rule in one file
-export type ItemStatus = "queued" | "in_progress" | "ready" | "gave_up" | "skipped";
+export type ItemStatus = "queued" | "in_progress" | "ready" | "merged" | "rejected" | "gave_up" | "skipped";
 export interface Attempt { n: number; startedAt: string; endedAt?: string; outcome?: string;
   reason?: string; commit?: string; tirionCostUsd?: number; diff?: DiffStats; }
 export interface DiffStats { files: string[]; added: number; removed: number; }
@@ -244,7 +250,8 @@ Run Tirion as an Omega CLI subagent (cookbook 52 pattern) using `CommandSubagent
 `triage({ items, policy, ledger, isRecentlyChanged, memoryAdvice? })` → `{ queue: WorkItem[],
 skipped: { item, reason }[] }`. Pure apart from the injected `isRecentlyChanged(file)`.
 Rules, in order (first failing rule is the reason):
-1. ledger entry already `ready` or `gave_up` → not queued and not reported (done before).
+1. ledger entry already `ready`, `merged`, `rejected` or `gave_up` → not queued and not reported
+   (done before).
 2. rule not in `allowedRules` → `rule not on the safe allowlist`.
 3. file under an `excludedPaths` prefix → `excluded path`.
 4. file not under any `testedPaths` prefix → `no tests cover this file`.
@@ -366,7 +373,9 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
   and its last checkpointed step.
 - CLI:
   - `node src/cli.ts once [--limit N] [--item <id>]` — one cycle (used for M2 tests).
-  - `node src/cli.ts run [--hours H]` — the night shift.
+  - `node src/cli.ts run [--hours H] [--new]` — the night shift (see 8.1).
+  - `node src/cli.ts bot` — only the Telegram bot (see 10.2.1). Not next to a `run` or `once`, which
+    poll themselves (Telegram allows one poller).
   - `node src/cli.ts scout` — print open issues grouped by rule with counts, then the triage
     preview: number of items that would be queued, the first 15 ids with issue counts, and skipped
     items counted by reason (no changes; without a clone nothing counts as recently changed).
@@ -374,6 +383,24 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
   - `node src/cli.ts decide <pr> merged|rejected` — record a human decision in Shift Memory.
 - `package.json` scripts: `start` (`node src/cli.ts run`), `once`, `scout`, `status`,
   `test` (`vitest run`), `coverage` (`vitest run --coverage`), `typecheck` (`tsc --noEmit`).
+
+### 8.1 The shift survives restarts (`state/shift.ts`)
+`run --hours H` writes `state/shift.json` `{ startedAt, endsAt }`. A later `run` while `endsAt` is
+in the future and `startedAt` is less than 16 h ago continues to that same `endsAt` (ignoring
+`--hours`) and logs `shift_resumed` instead of `shift_start`. `run --new` forces a new shift.
+
+### 8.2 Logs are pushed during the night (`loop/logPush.ts`)
+Proof for the 6-hour rule. Every `loop.pushLogsMinutes` and at shift end (after the report), `run`
+commits only `runs/` and `reports/` of this repository (`git add -- runs reports`, then
+`git commit -m "chore(runs): night log <local time>" -- runs reports`; a folder without files is
+left out, and nothing changed means no commit) and runs `git push`. A failure logs
+`log_push_failed` (warn) and never stops the loop.
+
+### 8.3 Windows supervisor (`scripts/night.ps1`)
+Keeps the computer awake (`SetThreadExecutionState`), adds the GitHub CLI folder to PATH and runs
+`node --env-file=.env src/cli.ts run --hours <H>`. A non-zero exit with no STOP file and the shift
+not ended restarts it after 30 s, logged to `runs/supervisor.log`. Parameters: `-Hours`
+(default 8), `-New`.
 
 ## 9. Drills (`drills.ts`)
 
@@ -398,7 +425,8 @@ A receipt of an item that needed more than one attempt lists the ended ones unde
 ## 10. Phone alerts and the morning report
 
 ### 10.1 Telegram (`integrations/telegram.ts`)
-`createTelegram({ token, chatId, fetch?, sleep?, onError? })` → `{ enabled, send(text) }`. `send`
+`createTelegram({ token, chatId, fetch?, sleep?, onError? })` → `{ enabled, send(text, keyboard?),
+getUpdates, answerCallback, editMessage }` (the last three serve 10.2.1). `send`
 POSTs `{ chat_id, text, disable_web_page_preview: true }` (plain text, trimmed to 4000 characters)
 to `https://api.telegram.org/bot<token>/sendMessage`, retries once after `retry_after` (at most
 60 s) on HTTP 429, times out after 15 s per request and never throws: it returns `false` and tells
@@ -413,6 +441,31 @@ to `https://api.telegram.org/bot<token>/sendMessage`, retries once after `retry_
 other; an identical text is not repeated within 10 minutes, and `budget_reached` is sent at most
 once per process. The `handover` step logs `item_ready`
 with `data: { pr, url }` once the item is `ready`.
+
+The `item_ready` alert has inline buttons: `✅ Approve & merge` (callback `m:<pr>`), `❌ Reject`
+(`r:<pr>`) and the link `🔍 Open diff` (`<pr url>/files`). `shift_resumed` is alerted too.
+
+### 10.2.1 Two-way bot (`integrations/telegramBot.ts`)
+`run`, `once` and `bot` long-poll `getUpdates` (`timeout` 30 s, `allowed_updates` message and
+callback_query) until the command ends. The next offset is saved atomically to
+`state/telegram.json` before an update is handled, so nothing is handled twice. A failing poll logs
+`bot_poll_failed` (warn) and waits 5 s, doubling to 60 s; it never stops the crew.
+
+Only updates from the chat `TELEGRAM_OWNER_CHAT_ID` are handled; others log `bot_ignored` and get
+no reply. Every handled command and button logs `bot_command`. The token is never logged.
+
+- Approve: the pull request is in the ledger and open, and there is at least one check run on its
+  head commit and all of them are `completed` with `success`, `neutral` or `skipped`; else the
+  answer is `checks are not green yet`. Then squash-merge that head commit, set the entry `merged`,
+  record the decision (`merged`, by `owner`), add `✅ merged` to the message and delete the branch.
+- Reject: close the pull request with `Rejected by the owner from Telegram.`, add the label
+  `night-crew:rejected`, set the entry `rejected`, record the decision, add `❌ rejected`.
+- Every button is answered (`answerCallbackQuery`); for a merged or closed pull request the answer
+  says so.
+- `/status` (counts by status, items in progress with their step, last heartbeat, shift end, Tirion
+  calls against the budget), `/pause` and `/resume` (the file `state/PAUSE`: the item in flight is
+  finished, no new one starts, heartbeats say `state=paused`), `/stop` (creates the STOP file),
+  `/report` (sends the report now), `/forget <rule>`, `/help`. Unknown text gets the help.
 
 ### 10.3 Reporter (`agents/reporter.ts`)
 - `readEvents(dir, since)` reads every `runs/*.jsonl` and keeps events at or after `since`;
@@ -450,7 +503,10 @@ What Night Crew remembers between shifts, behind the `ShiftMemory` interface, st
 `@future-agi/omega-memory`'s `FileMemoryStore` at `state/memory.json` (lexical recall, no embedder).
 `FileMemoryStore` locks with a symlink; where the system refuses one (Windows without Developer Mode
 or administrator rights), the same records go to `state/memory.fallback.json` instead, which is not
-encrypted and takes no lock. Once that file exists it stays in use.
+encrypted and takes no lock. At the start of a process, when symlinks work and that file exists, its
+records are copied into the real store (no duplicates), the file is renamed to
+`memory.fallback.migrated-<date>.json` and `memory_migrated` is logged with the count. A failed
+migration keeps the fallback. `memory_backend` (`omega-file` or `fallback`) is logged once.
 
 - `recordOutcome({ rule, file, outcome: "passed"|"failed"|"gave_up", reason?, attempt, pr? })` after
   every ended attempt and give-up.

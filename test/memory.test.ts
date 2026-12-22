@@ -1,4 +1,4 @@
-import { existsSync, promises } from "node:fs";
+import { existsSync, promises, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { FileMemoryStore } from "@future-agi/omega-memory";
@@ -6,7 +6,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fix } from "../src/agents/fixer.ts";
 import { adviseFrom, triage } from "../src/agents/triage.ts";
 import { decide } from "../src/cli.ts";
-import { createShiftMemory, openShiftMemory, type ShiftMemory } from "../src/state/memory.ts";
+import {
+  createShiftMemory,
+  openShiftMemory,
+  startShiftMemory,
+  type ShiftMemory,
+} from "../src/state/memory.ts";
 import {
   emptyLedger,
   fakeMemory,
@@ -81,6 +86,55 @@ describe("openShiftMemory", () => {
     const path = join(temp(), "memory.json");
     await roundTrip(() => openShiftMemory(path));
   }, 30_000);
+});
+
+describe("startShiftMemory", () => {
+  standInForSymlinks();
+  const now = () => new Date(2026, 11, 22, 12);
+  const decision = { rule: RULE, file: "lib/a.js", pr: 7, decision: "rejected" as const, by: "me" };
+  const omega = (path: string) =>
+    createShiftMemory(() => new FileMemoryStore(path, { embedder: null, lexical: true }));
+
+  async function seedFallback(path: string): Promise<void> {
+    const memory = openShiftMemory(path, () => false);
+    await memory.recordOutcome({ ...outcome, outcome: "failed" });
+    await memory.recordDecision(decision);
+  }
+
+  it("migrates the fallback file without duplicates and renames it", async () => {
+    const path = join(temp(), "memory.json");
+    await seedFallback(path);
+    await omega(path).recordDecision(decision);
+    const log = vi.fn();
+    const memory = await startShiftMemory(log, { path, canLink: () => true, now });
+    expect(await memory.ruleStats(RULE)).toEqual({ successes: 0, failures: 1, rejections: 1 });
+    expect(existsSync(join(temp(), "memory.fallback.json"))).toBe(false);
+    expect(existsSync(join(temp(), "memory.fallback.migrated-2026-12-22.json"))).toBe(true);
+    expect(log.mock.calls.map(([e]) => [e.event, e.data.count ?? e.data.backend])).toEqual([
+      ["memory_migrated", 1],
+      ["memory_backend", "omega-file"],
+    ]);
+  }, 30_000);
+
+  it("keeps using the fallback where symlinks are refused", async () => {
+    const path = join(temp(), "memory.json");
+    await seedFallback(path);
+    const log = vi.fn();
+    const memory = await startShiftMemory(log, { path, canLink: () => false });
+    expect(await memory.ruleStats(RULE)).toEqual({ successes: 0, failures: 1, rejections: 1 });
+    expect(existsSync(join(temp(), "memory.fallback.json"))).toBe(true);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0][0]).toMatchObject({ event: "memory_backend", data: { backend: "fallback" } });
+  });
+
+  it("stays on the fallback when the migration fails", async () => {
+    const path = join(temp(), "memory.json");
+    writeFileSync(join(temp(), "memory.fallback.json"), "not json");
+    const log = vi.fn();
+    await startShiftMemory(log, { path, canLink: () => true });
+    expect(log.mock.calls.map(([e]) => e.event)).toEqual(["memory_failed", "memory_backend"]);
+    expect(log.mock.calls[1][0].data).toEqual({ backend: "fallback" });
+  });
 });
 
 describe("triage with memory", () => {

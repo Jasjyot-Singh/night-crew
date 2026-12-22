@@ -43,6 +43,7 @@ import type { Log } from "../state/logger.ts";
 import type { ShiftMemory } from "../state/memory.ts";
 import {
   STEPS,
+  isDone,
   type DiffStats,
   type LedgerEntry,
   type StepId,
@@ -491,6 +492,10 @@ function finish({ item, deps }: Context, status: "ready" | "gave_up"): ItemResul
   return { status };
 }
 
+/** A merged or rejected item was ready before the owner decided. */
+const finishDone = (context: Context): ItemResult =>
+  finish(context, entryOf(context).status === "gave_up" ? "gave_up" : "ready");
+
 function ensureEntry({ item, deps }: Context): void {
   if (deps.ledger.entries[item.id]) return;
   const { id, rule, file, branch, issues } = item;
@@ -535,8 +540,7 @@ export async function runItem(item: WorkItem, deps: FlowDeps): Promise<ItemResul
   const context = { item, deps };
   ensureEntry(context);
   for (;;) {
-    const { status } = entryOf(context);
-    if (status === "ready" || status === "gave_up") return finish(context, status);
+    if (isDone(entryOf(context).status)) return finishDone(context);
     const stopped = await nextAttempt(context);
     if (stopped) return stopped;
   }

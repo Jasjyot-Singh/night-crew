@@ -47,3 +47,11 @@ red and green checks, reject, each command, back-off).
 
 Update `docs/SPEC.md`, `.env.example` and the CLI usage text. Then run `npm test` and
 `npm run typecheck`, fix everything, and finish with a short summary.
+
+**C. Shift Memory on Windows.** `FileMemoryStore` needs symlinks, which Windows only allows with
+Developer Mode, so step 9 added `state/memory.fallback.json`. Change the rule "once the fallback
+file exists it stays in use": at start, when symlinks work and a fallback file exists, copy its
+records into the real `FileMemoryStore` (same rule/file/outcome data, no duplicates), rename the
+fallback to `memory.fallback.migrated-<date>.json`, and log `memory_migrated` with the count. Log
+`memory_backend` (`omega-file` or `fallback`) once at start so the run log shows which one is used.
+Test both paths.

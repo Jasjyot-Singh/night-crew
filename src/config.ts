@@ -30,6 +30,9 @@ const count = check(
   (v): v is number => Number.isInteger(v) && (v as number) > 0,
 );
 const nonNegative = check("a number of 0 or more", (v): v is number => isNumber(v) && v >= 0);
+const DEFAULT_PUSH_LOGS_MINUTES = 60;
+const pushMinutes: Check<number> = (value, name) =>
+  value === undefined ? DEFAULT_PUSH_LOGS_MINUTES : nonNegative(value, name);
 const repoName = check(
   'a repository name like "owner/name"',
   (v): v is string => typeof v === "string" && /^[\w.-]+\/[\w.-]+$/.test(v),
@@ -84,7 +87,12 @@ const configShape = section({
     recentChangeHours: nonNegative,
   }),
   budgets: section({ tirionCallsPerNight: count, prsPerNight: count, maxAttempts: count }),
-  loop: section({ cycleMinutes: positive, heartbeatMinutes: positive, hours: positive }),
+  loop: section({
+    cycleMinutes: positive,
+    heartbeatMinutes: positive,
+    hours: positive,
+    pushLogsMinutes: pushMinutes,
+  }),
   tirion: section({
     command: text,
     timeoutSec: count,

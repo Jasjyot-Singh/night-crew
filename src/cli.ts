@@ -13,8 +13,10 @@ import * as git from "./integrations/git.ts";
 import { createGitHubClient, resolveGitHubToken } from "./integrations/github.ts";
 import { createSonarClient, type SonarClient } from "./integrations/sonar.ts";
 import { createTelegram, type Telegram } from "./integrations/telegram.ts";
+import { pauseFile, runBot, startBot, type BotDeps } from "./integrations/telegramBot.ts";
 import { runTirion } from "./integrations/tirion.ts";
 import { createAlerter } from "./loop/alerts.ts";
+import { createLogPush } from "./loop/logPush.ts";
 import {
   createStopper,
   handleSignals,
@@ -29,20 +31,32 @@ import { loadLedger, saveLedger, type Ledger } from "./state/ledger.ts";
 import { createLogger, withListener, type Log } from "./state/logger.ts";
 import {
   guardMemory,
-  openShiftMemory,
+  startShiftMemory,
   type Decision,
   type ShiftMemory,
 } from "./state/memory.ts";
+import { openShift } from "./state/shift.ts";
 import type { SonarIssue } from "./types.ts";
 import { runItem, type FlowDeps } from "./workflow/issueFlow.ts";
 import { isSubscription } from "./workflow/receipt.ts";
 
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
 const PREVIEW_LIMIT = 15;
+const STATE_DIR = "state";
+const STOP_FILE = "STOP";
 const USAGE =
-  "Usage: node src/cli.ts once [--limit N] [--item <id>] | run [--hours H] | scout | status | " +
-  "report [--since ISO] [--send] | notify-test | decide <pr> merged|rejected";
-const COMMANDS = ["once", "run", "scout", "status", "report", "notify-test", "decide"] as const;
+  "Usage: node src/cli.ts once [--limit N] [--item <id>] | run [--hours H] [--new] | scout | " +
+  "status | report [--since ISO] [--send] | notify-test | decide <pr> merged|rejected | bot";
+const COMMANDS = [
+  "once",
+  "run",
+  "scout",
+  "status",
+  "report",
+  "notify-test",
+  "decide",
+  "bot",
+] as const;
 const DECISIONS: Decision[] = ["merged", "rejected"];
 const TEST_MESSAGE = "🌙 Night Crew: test message";
 const TELEGRAM_UNSET = "Telegram is disabled: set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_CHAT_ID";
@@ -54,6 +68,8 @@ export interface CliArgs {
   hours?: number;
   since?: Date;
   send?: boolean;
+  /** `--new`: start a new shift even when one is still running. */
+  fresh?: boolean;
   pr?: number;
   decision?: Decision;
 }
@@ -90,6 +106,7 @@ export function parseCli(argv: string[]): CliArgs {
       hours: { type: "string" },
       since: { type: "string" },
       send: { type: "boolean" },
+      new: { type: "boolean" },
     },
   });
   const [command, ...rest] = positionals;
@@ -103,6 +120,7 @@ export function parseCli(argv: string[]): CliArgs {
     hours: positive("hours", values.hours),
     since: isoDate("since", values.since),
     send: values.send,
+    fresh: values.new,
   };
 }
 
@@ -220,16 +238,24 @@ interface Shared {
   memory: ShiftMemory;
 }
 
-const checkpointDir = (itemId: string): string => join("state", "checkpoints", itemId);
+const checkpointDir = (itemId: string): string => join(STATE_DIR, "checkpoints", itemId);
+
+const isPaused = (): boolean => existsSync(pauseFile(STATE_DIR));
+
+const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+function createGitHub(config: Config) {
+  return createGitHubClient({
+    repo: config.target.repo,
+    getToken: () => resolveGitHubToken(process.env, runCommand),
+  });
+}
 
 function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
   const { config, log, ledger, save, stopper, memory } = shared;
   const { target, policy, tirion } = config;
   const baseRef = `origin/${target.baseBranch}`;
-  const github = createGitHubClient({
-    repo: target.repo,
-    getToken: () => resolveGitHubToken(process.env, runCommand),
-  });
+  const github = createGitHub(config);
   const fixDeps = {
     getRule: sonar.getRule,
     runTirion: (prompt: string, cwd: string) => runTirion({ ...tirion, prompt, cwd }),
@@ -295,6 +321,7 @@ function createCycleDeps(shared: Shared): CycleDeps {
     log,
     now: () => new Date(),
     stopper,
+    pause: { isPaused, sleep },
   };
 }
 
@@ -340,6 +367,57 @@ export async function decide(
   return `Recorded: pull request ${pr} (${rule} in ${file}) ${decision}`;
 }
 
+interface BotContext {
+  config: Config;
+  log: Log;
+  phone: Telegram;
+  memory: ShiftMemory;
+  ledger: () => Ledger;
+  save: (ledger: Ledger) => void;
+}
+
+function createBotDeps(context: BotContext): BotDeps {
+  const { config, log, phone, memory, ledger, save } = context;
+  const now = (): Date => new Date();
+  return {
+    phone,
+    ownerChatId: process.env.TELEGRAM_OWNER_CHAT_ID?.trim() ?? "",
+    log,
+    github: createGitHub(config),
+    memory,
+    ledger,
+    save,
+    tirionBudget: config.budgets.tirionCallsPerNight,
+    report: async () => {
+      await publishReport({ ledger: ledger(), now: now(), send: phone.send });
+    },
+    stateDir: STATE_DIR,
+    stopFile: STOP_FILE,
+    runsDir: "runs",
+    now,
+  };
+}
+
+/** The bot on its own: reads the ledger afresh each time, as other commands write it too. */
+async function bot(): Promise<void> {
+  const config = loadConfig();
+  const log = createLogger();
+  const phone = createPhone(log);
+  if (!phone.enabled) {
+    console.log(TELEGRAM_UNSET);
+    return;
+  }
+  const memory = await startShiftMemory(log);
+  const context = { config, log, phone, memory, ledger: () => loadLedger(), save: saveLedger };
+  const stopper = createStopper(log, STOP_FILE);
+  const release = handleSignals(stopper);
+  try {
+    await runBot(createBotDeps(context), stopper.signal);
+  } finally {
+    release();
+  }
+}
+
 async function work(args: CliArgs): Promise<void> {
   const config = loadConfig();
   const fileLog = createLogger();
@@ -348,29 +426,39 @@ async function work(args: CliArgs): Promise<void> {
   const alerter = createAlerter(phone.send);
   const log = withListener(fileLog, alerter.listener);
   const ledger = loadLedger();
-  const stopper = createStopper(log);
-  const memory = guardMemory(openShiftMemory(), log);
+  const stopper = createStopper(log, STOP_FILE);
+  const rawMemory = await startShiftMemory(log);
+  const memory = guardMemory(rawMemory, log);
   const save = (): void => saveLedger(ledger);
   const deps = createCycleDeps({ config, log, ledger, stopper, memory, save });
   const cycle = (options: CycleOptions) => runCycle(deps, options);
   const release = handleSignals(stopper);
+  // The unguarded memory: the bot must tell the owner when `/forget` failed.
+  const context = { config, log, phone, memory: rawMemory, ledger: () => ledger, save };
+  const stopBot = startBot(createBotDeps(context));
   try {
     if (args.command === "once") {
       reportRestart(ledger, log, checkpointDir);
       await cycle(args);
       return;
     }
-    const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
     const night = { cycle, ledger, log, stopper, sleep, checkpointDir, loop: config.loop };
     const morningReport = async (): Promise<void> => {
       await alerter.flush();
       await publishReport({ ledger, now: deps.now(), send: phone.send });
     };
     const hours = args.hours ?? config.loop.hours;
-    await runNight({ ...night, now: deps.now, report: morningReport }, { hours });
+    const path = join(STATE_DIR, "shift.json");
+    const shift = openShift({ path, now: deps.now(), hours, fresh: args.fresh });
+    const pushLogs = createLogPush({ run: runCommand, log, cwd: process.cwd() });
+    await runNight(
+      { ...night, now: deps.now, report: morningReport, isPaused, pushLogs },
+      { hours, endsAt: shift.endsAt, resumed: shift.resumed },
+    );
   } finally {
     release();
     await alerter.flush();
+    await stopBot();
   }
 }
 
@@ -383,7 +471,8 @@ export async function main(argv: string[]): Promise<void> {
     const config = loadConfig();
     const issues = await createSonar(config).searchIssues();
     console.log(scoutText(issues));
-    const memory = guardMemory(openShiftMemory(), createLogger());
+    const log = createLogger();
+    const memory = guardMemory(await startShiftMemory(log), log);
     const ops = {
       exists: existsSync,
       recentlyChanged: git.recentlyChanged,
@@ -396,7 +485,9 @@ export async function main(argv: string[]): Promise<void> {
     await notifyTest();
   } else if (args.command === "decide") {
     // Not guarded: a decision that could not be saved must be reported.
-    console.log(await decide(args, loadLedger(), openShiftMemory()));
+    console.log(await decide(args, loadLedger(), await startShiftMemory(createLogger())));
+  } else if (args.command === "bot") {
+    await bot();
   } else {
     await work(args);
   }

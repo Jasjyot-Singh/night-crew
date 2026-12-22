@@ -1,3 +1,5 @@
+import type { Keyboard } from "../integrations/telegram.ts";
+import { pullRequestKeyboard } from "../integrations/telegramBot.ts";
 import type { LogEvent } from "../state/logger.ts";
 
 const PREFIX = "🌙 Night Crew:";
@@ -18,6 +20,7 @@ function counts(event: LogEvent): string {
 
 const MESSAGES: Record<string, (event: LogEvent) => string> = {
   shift_start: (e) => `shift started for ${detail(e, "hours")} h`,
+  shift_resumed: (e) => `shift resumed, it ends at ${detail(e, "endsAt")}`,
   shift_end: (e) => `shift ended: ${counts(e)}`,
   restart_detected: (e) =>
     `restart detected, ${e.item} was unfinished (last step: ${detail(e, "lastStep")})`,
@@ -36,6 +39,15 @@ export function alertFor(event: LogEvent): string | undefined {
   return `${PREFIX} ${MESSAGES[event.event](event)}`;
 }
 
+/** A ready pull request can be decided on from the phone. */
+export function buttonsFor(event: LogEvent): Keyboard | undefined {
+  const { pr, url } = event.data ?? {};
+  if (event.event !== "item_ready" || typeof pr !== "number" || typeof url !== "string") {
+    return undefined;
+  }
+  return pullRequestKeyboard(pr, url);
+}
+
 export interface Alerter {
   listener: (event: LogEvent) => void;
   /** Resolves once every alert so far was handed to Telegram. */
@@ -44,7 +56,7 @@ export interface Alerter {
 
 /** Sends the alerts one after another, without repeating a text within ten minutes. */
 export function createAlerter(
-  send: (text: string) => Promise<boolean>,
+  send: (text: string, keyboard?: Keyboard) => Promise<boolean>,
   now: () => number = Date.now,
 ): Alerter {
   const sent = new Map<string, number>();
@@ -63,7 +75,7 @@ export function createAlerter(
       if (last !== undefined && now() - last < DEDUPE_MS) return;
       sent.set(text, now());
       queue = queue
-        .then(() => send(text))
+        .then(() => send(text, buttonsFor(event)))
         .catch((error: unknown) => console.error("alert failed:", error));
     },
     async flush() {

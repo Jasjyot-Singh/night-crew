@@ -137,6 +137,27 @@ describe("comments, labels and checks", () => {
     await expect(forbidden.github.removeLabel(7, "x")).rejects.toThrow("HTTP 403");
   });
 
+  it("reads, squash-merges and cleans up a pull request", async () => {
+    const [raw] = fixture("github-pulls") as { number: number }[];
+    const { github, calls } = client((call) => json(call.method === "GET" ? raw : {}));
+    expect((await github.getPullRequest(7)).number).toBe(raw.number);
+    await github.mergePullRequest(7, "abc");
+    await github.deleteBranch("nightshift/x");
+    expect(calls.map((c) => `${c.method} ${c.url.pathname}`)).toEqual([
+      "GET /repos/me/target/pulls/7",
+      "PUT /repos/me/target/pulls/7/merge",
+      "DELETE /repos/me/target/git/refs/heads/nightshift/x",
+    ]);
+    expect(calls[1].body).toEqual({ merge_method: "squash", sha: "abc" });
+  });
+
+  it("ignores a branch that is already gone", async () => {
+    const gone = client(() => json({}, 422));
+    await expect(gone.github.deleteBranch("nightshift/x")).resolves.toBeUndefined();
+    const refused = client(() => json({}, 403));
+    await expect(refused.github.deleteBranch("nightshift/x")).rejects.toThrow("HTTP 403");
+  });
+
   it("lists check runs", async () => {
     const { github, calls } = client(() => json(fixture("github-check-runs")));
     expect(await github.listCheckRuns("abc")).toEqual([

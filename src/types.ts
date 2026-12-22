@@ -19,7 +19,21 @@ export interface WorkItem {
   branch: string;
 }
 
-export type ItemStatus = "queued" | "in_progress" | "ready" | "gave_up" | "skipped";
+/** `merged` and `rejected` are what the owner decided about a `ready` pull request. */
+export type ItemStatus =
+  | "queued"
+  | "in_progress"
+  | "ready"
+  | "merged"
+  | "rejected"
+  | "gave_up"
+  | "skipped";
+
+const DONE: ReadonlySet<ItemStatus> = new Set(["ready", "merged", "rejected", "gave_up"]);
+
+/** Night Crew has nothing left to do for such an item. */
+export const isDone = (status: ItemStatus | undefined): boolean =>
+  status !== undefined && DONE.has(status);
 
 export interface DiffStats {
   files: string[];
