@@ -33,6 +33,8 @@ export interface Attempt {
   endedAt?: string;
   outcome?: string;
   reason?: string;
+  /** What to tell the next attempt. */
+  feedback?: string;
   commit?: string;
   tirionCostUsd?: number;
   diff?: DiffStats;

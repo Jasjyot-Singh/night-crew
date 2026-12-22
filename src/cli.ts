@@ -1,0 +1,287 @@
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { fix } from "./agents/fixer.ts";
+import { awaitGate, publish, runTests } from "./agents/gatekeeper.ts";
+import { countByRule, groupIssues, scout } from "./agents/scout.ts";
+import { triage, type TriageResult } from "./agents/triage.ts";
+import { loadConfig, type Config } from "./config.ts";
+import { runCommand } from "./integrations/exec.ts";
+import * as git from "./integrations/git.ts";
+import { createGitHubClient, resolveGitHubToken } from "./integrations/github.ts";
+import { createSonarClient, type SonarClient } from "./integrations/sonar.ts";
+import { runTirion } from "./integrations/tirion.ts";
+import {
+  createStopper,
+  handleSignals,
+  reportRestart,
+  runCycle,
+  runNight,
+  type CycleDeps,
+  type CycleOptions,
+  type Stopper,
+} from "./loop/nightly.ts";
+import { loadLedger, saveLedger, type Ledger } from "./state/ledger.ts";
+import { createLogger, type Log } from "./state/logger.ts";
+import type { SonarIssue } from "./types.ts";
+import { runItem, type FlowDeps } from "./workflow/issueFlow.ts";
+
+const INSTALL_TIMEOUT_MS = 10 * 60_000;
+const PREVIEW_LIMIT = 15;
+const USAGE = "Usage: node src/cli.ts once [--limit N] [--item <id>] | run [--hours H] | scout | status";
+
+export interface CliArgs {
+  command: "once" | "run" | "scout" | "status";
+  limit?: number;
+  item?: string;
+  hours?: number;
+}
+
+function positive(name: string, value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const number = Number(value);
+  if (!(number > 0)) throw new Error(`--${name} must be a positive number. ${USAGE}`);
+  return number;
+}
+
+export function parseCli(argv: string[]): CliArgs {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: { limit: { type: "string" }, item: { type: "string" }, hours: { type: "string" } },
+  });
+  const [command, ...rest] = positionals;
+  const known = ["once", "run", "scout", "status"] as const;
+  const found = known.find((name) => name === command);
+  if (!found || rest.length > 0) throw new Error(USAGE);
+  return {
+    command: found,
+    limit: positive("limit", values.limit),
+    item: values.item,
+    hours: positive("hours", values.hours),
+  };
+}
+
+export function scoutText(issues: SonarIssue[]): string {
+  const rows = Object.entries(countByRule(issues))
+    .sort(([, a], [, b]) => b - a)
+    .map(([rule, count]) => `${String(count).padStart(5)}  ${rule}`);
+  return [`${issues.length} open issue(s)`, ...rows].join("\n");
+}
+
+export function triageText({ queue, skipped }: TriageResult): string {
+  const reasons = new Map<string, number>();
+  for (const { reason } of skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+  return [
+    `${queue.length} work item(s) would be queued`,
+    ...queue.slice(0, PREVIEW_LIMIT).map((item) => `  ${item.id}  ${item.issues.length} issue(s)`),
+    `${skipped.length} work item(s) skipped`,
+    ...[...reasons]
+      .sort(([, a], [, b]) => b - a)
+      .map(([reason, count]) => `${String(count).padStart(5)}  ${reason}`),
+  ].join("\n");
+}
+
+export interface PreviewOps {
+  exists: (path: string) => boolean;
+  recentlyChanged: typeof git.recentlyChanged;
+}
+
+/** What a cycle would queue, without cloning or changing anything. */
+export async function previewTriage(
+  issues: SonarIssue[],
+  { target, policy }: Pick<Config, "target" | "policy">,
+  ledger: Ledger,
+  ops: PreviewOps,
+): Promise<string> {
+  const cloned = ops.exists(join(target.localPath, ".git"));
+  const result = await triage({
+    items: groupIssues(issues, policy.maxIssuesPerItem),
+    policy,
+    ledger,
+    isRecentlyChanged: (file) =>
+      cloned && ops.recentlyChanged(target.localPath, file, policy.recentChangeHours),
+  });
+  const note = cloned
+    ? []
+    : [`No clone at ${target.localPath}: nothing is treated as recently changed.`];
+  return [...note, triageText(result)].join("\n");
+}
+
+export function statusText(ledger: Ledger): string {
+  const { night, tirionCalls, prsOpened } = ledger.counters;
+  const entries = Object.values(ledger.entries);
+  const rows = entries.map((entry) =>
+    [entry.status.padEnd(11), entry.id, `attempts=${entry.attempts.length}`, entry.prUrl ?? ""]
+      .join("  ")
+      .trimEnd(),
+  );
+  const head = `night ${night || "-"}: ${tirionCalls} Tirion call(s), ${prsOpened} PR(s) opened, ${entries.length} item(s)`;
+  return [head, ...rows].join("\n");
+}
+
+export interface PrepareOps {
+  prepareWorktree: typeof git.prepareWorktree;
+  resetHard: typeof git.resetHard;
+  install: (dir: string) => Promise<void>;
+  exists: (path: string) => boolean;
+}
+
+/** A clean worktree with dependencies: each worktree needs its own `node_modules`. */
+export function createPrepare(
+  target: Config["target"],
+  ops: PrepareOps,
+): FlowDeps["prepare"] {
+  return async (item) => {
+    const { dir, baseSha } = await ops.prepareWorktree({
+      ...target,
+      itemId: item.id,
+      branch: item.branch,
+    });
+    // Drops what an earlier failed attempt left uncommitted.
+    await ops.resetHard(dir, baseSha);
+    if (!ops.exists(join(dir, "node_modules"))) {
+      await ops.install(dir);
+      // An install may rewrite a tracked lockfile, which the diff guard would reject.
+      await ops.resetHard(dir, baseSha);
+    }
+    return { dir, baseSha };
+  };
+}
+
+function createInstall(command: string): (dir: string) => Promise<void> {
+  return async (dir) => {
+    const options = { cwd: resolve(dir), timeoutMs: INSTALL_TIMEOUT_MS, shell: true };
+    const result = await runCommand(command, [], options);
+    if (result.code !== 0) {
+      throw new Error(`Install failed (exit ${result.code}): ${result.stderr.slice(-2000)}`);
+    }
+  };
+}
+
+function createSonar(config: Config): SonarClient {
+  const token = process.env.SONAR_TOKEN?.trim();
+  if (!token) throw new Error("SONAR_TOKEN is not set (see .env.example)");
+  return createSonarClient({ ...config.sonar, token });
+}
+
+interface Shared {
+  config: Config;
+  log: Log;
+  ledger: Ledger;
+  save: () => void;
+  stopper: Stopper;
+}
+
+const checkpointDir = (itemId: string): string => join("state", "checkpoints", itemId);
+
+function createFlowDeps(shared: Shared, sonar: SonarClient): FlowDeps {
+  const { config, log, ledger, save, stopper } = shared;
+  const { target, policy, tirion } = config;
+  const github = createGitHubClient({
+    repo: target.repo,
+    getToken: () => resolveGitHubToken(process.env, runCommand),
+  });
+  const fixDeps = {
+    getRule: sonar.getRule,
+    runTirion: (prompt: string, cwd: string) => runTirion({ ...tirion, prompt, cwd }),
+    diffStats: git.diffStats,
+    resetHard: git.resetHard,
+    policy,
+    testCommand: target.testCommand,
+  };
+  const publishDeps = { ...git, github, getRule: sonar.getRule, baseBranch: target.baseBranch };
+  return {
+    ledger,
+    save,
+    log,
+    budgets: config.budgets,
+    checkpointDir,
+    prepare: createPrepare(target, {
+      prepareWorktree: git.prepareWorktree,
+      resetHard: git.resetHard,
+      install: createInstall(target.installCommand),
+      exists: existsSync,
+    }),
+    hasAttemptCommit: async (dir, attempt) =>
+      (await git.headMessage(dir)).includes(`Night Crew attempt ${attempt}.`),
+    resetHard: git.resetHard,
+    fix: (input) => fix({ ...input, deps: fixDeps }),
+    test: (worktree) => runTests(worktree, target),
+    publish: (input) => publish(input, publishDeps),
+    awaitGate: (input) =>
+      awaitGate(input, { listCheckRuns: github.listCheckRuns, sonar }),
+    github,
+    getRule: sonar.getRule,
+    sonarProjectKey: config.sonar.projectKey,
+    drain: stopper.signal,
+    shouldStop: stopper.shouldStop,
+  };
+}
+
+function createCycleDeps(shared: Shared): CycleDeps {
+  const { config, log, ledger, save, stopper } = shared;
+  const { target, policy } = config;
+  const sonar = createSonar(config);
+  const flow = createFlowDeps(shared, sonar);
+  const install = createInstall(target.installCommand);
+  return {
+    ensureClone: () => git.ensureClone(target),
+    install: () => install(target.localPath),
+    scout: () => scout({ sonar, log }),
+    isRecentlyChanged: (file) =>
+      git.recentlyChanged(target.localPath, file, policy.recentChangeHours),
+    runItem: (item) => runItem(item, flow),
+    policy,
+    ledger,
+    save,
+    log,
+    now: () => new Date(),
+    stopper,
+  };
+}
+
+async function work(args: CliArgs): Promise<void> {
+  const config = loadConfig();
+  const log = createLogger();
+  const ledger = loadLedger();
+  const stopper = createStopper(log);
+  const deps = createCycleDeps({ config, log, ledger, stopper, save: () => saveLedger(ledger) });
+  const cycle = (options: CycleOptions) => runCycle(deps, options);
+  const release = handleSignals(stopper);
+  try {
+    if (args.command === "once") {
+      reportRestart(ledger, log, checkpointDir);
+      await cycle(args);
+      return;
+    }
+    const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+    const night = { cycle, ledger, log, stopper, sleep, checkpointDir, loop: config.loop };
+    await runNight({ ...night, now: deps.now }, { hours: args.hours ?? config.loop.hours });
+  } finally {
+    release();
+  }
+}
+
+export async function main(argv: string[]): Promise<void> {
+  const args = parseCli(argv);
+  if (existsSync(".env")) process.loadEnvFile();
+  if (args.command === "status") {
+    console.log(statusText(loadLedger()));
+  } else if (args.command === "scout") {
+    const config = loadConfig();
+    const issues = await createSonar(config).searchIssues();
+    console.log(scoutText(issues));
+    const ops = { exists: existsSync, recentlyChanged: git.recentlyChanged };
+    console.log(await previewTriage(issues, config, loadLedger(), ops));
+  } else {
+    await work(args);
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+  main(process.argv.slice(2)).catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}

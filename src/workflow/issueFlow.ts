@@ -1,0 +1,374 @@
+import {
+  AgentWorkflowRunner,
+  OmegaRuntime,
+  ProviderRegistry,
+  ToolRegistry,
+  defineWorkflow,
+  inputStep,
+  outputStep,
+  toolStep,
+  tool,
+  type AgentWorkflowRunOutput,
+  type JsonObject,
+} from "@future-agi/omega-core";
+import type { FixInput, FixResult } from "../agents/fixer.ts";
+import {
+  VERIFYING_LABEL,
+  feedbackFrom,
+  pullRequestTitle,
+  type GateResult,
+  type PublishInput,
+  type Published,
+  type TestResult,
+} from "../agents/gatekeeper.ts";
+import type { Config } from "../config.ts";
+import type { GitHubClient } from "../integrations/github.ts";
+import type { SonarClient } from "../integrations/sonar.ts";
+import {
+  checkpointSaver,
+  clearCheckpoint,
+  loadCheckpoint,
+  readTrail,
+  recordResume,
+  resetCheckpoint,
+  type SavedCheckpoint,
+} from "../state/checkpoints.ts";
+import { endAttempt, setStatus, startAttempt, upsertEntry, type Ledger } from "../state/ledger.ts";
+import type { Log } from "../state/logger.ts";
+import type { DiffStats, LedgerEntry, StepResult, WorkItem } from "../types.ts";
+import { buildReceipt, receiptMarker } from "./receipt.ts";
+
+export const STEPS = ["select", "prepare", "fix", "test", "gate", "handover"] as const;
+type StepId = (typeof STEPS)[number];
+
+/** Every side effect of the workflow. */
+export interface FlowDeps {
+  ledger: Ledger;
+  save: () => void;
+  log: Log;
+  budgets: Config["budgets"];
+  checkpointDir: (itemId: string) => string;
+  /** A clean worktree of the item's branch with its dependencies installed. */
+  prepare: (item: WorkItem) => Promise<{ dir: string; baseSha: string }>;
+  hasAttemptCommit: (dir: string, attempt: number) => Promise<boolean>;
+  resetHard: (dir: string, ref: string) => Promise<void>;
+  fix: (input: FixInput) => Promise<FixResult>;
+  test: (worktree: { dir: string }) => Promise<TestResult>;
+  publish: (input: PublishInput) => Promise<Published>;
+  awaitGate: (input: { pr: number; sha: string }) => Promise<GateResult>;
+  github: Pick<
+    GitHubClient,
+    | "findPullRequest"
+    | "upsertComment"
+    | "addLabels"
+    | "removeLabel"
+    | "updatePullRequest"
+    | "closePullRequest"
+  >;
+  getRule: SonarClient["getRule"];
+  sonarProjectKey: string;
+  /** Aborted to stop cleanly after the step in flight. */
+  drain?: AbortSignal;
+  /** Asked between steps; a true answer must also abort `drain`. */
+  shouldStop?: () => boolean;
+}
+
+export interface ItemResult {
+  status: "ready" | "gave_up" | "budget_reached" | "stopped";
+}
+
+/** What one step hands to the next. */
+interface FlowState extends StepResult {
+  n: number;
+  priorFeedback?: string;
+  dir?: string;
+  baseSha?: string;
+  diff?: DiffStats;
+  costUsd?: number;
+  commit?: string;
+  testSummary?: string;
+  gateStatus?: string;
+  newIssues?: number;
+}
+
+interface Context {
+  item: WorkItem;
+  deps: FlowDeps;
+}
+
+type StepFn = (state: FlowState, context: Context) => Promise<FlowState>;
+
+function entryOf({ item, deps }: Context): LedgerEntry {
+  return deps.ledger.entries[item.id];
+}
+
+const openAttempt = (entry: LedgerEntry) => {
+  const last = entry.attempts.at(-1);
+  return last && !last.endedAt ? last : undefined;
+};
+
+const select = async (input: JsonObject, context: Context): Promise<FlowState> => {
+  const { item, deps } = context;
+  setStatus(deps.ledger, item.id, "in_progress");
+  const attempt = openAttempt(entryOf(context)) ?? startAttempt(deps.ledger, item.id);
+  deps.save();
+  const feedback = typeof input.feedback === "string" ? input.feedback : undefined;
+  return { ok: true, n: attempt.n, priorFeedback: feedback };
+};
+
+const prepare: StepFn = async (state, { item, deps }) => {
+  const { dir, baseSha } = await deps.prepare(item);
+  return { ...state, dir, baseSha };
+};
+
+function worktreeOf({ dir, baseSha }: FlowState): { dir: string; baseSha: string } {
+  if (!dir || !baseSha) throw new Error("No worktree: the prepare step did not run");
+  return { dir, baseSha };
+}
+
+const fixStep: StepFn = async (state, { item, deps }) => {
+  const worktree = worktreeOf(state);
+  if (await deps.hasAttemptCommit(worktree.dir, state.n)) return { ...state, skipped: true };
+  // A killed earlier run of this step may have left edits.
+  await deps.resetHard(worktree.dir, worktree.baseSha);
+  deps.ledger.counters.tirionCalls += 1;
+  deps.save();
+  const input = { item, worktree, attempt: state.n, feedback: state.priorFeedback };
+  const result = await deps.fix(input);
+  const { costUsd } = result.tirion;
+  const data = { ok: result.ok, cost: costUsd === undefined ? "unknown" : `$${costUsd.toFixed(2)}` };
+  deps.log({ agent: "fixer", event: "tirion_done", item: item.id, step: 3, attempt: state.n, data });
+  const next = { ...state, diff: result.diff, costUsd };
+  if (result.ok) return next;
+  const reason = result.reason ?? "fix rejected";
+  return { ...next, failed: true, reason, feedback: `The change was rejected: ${reason}` };
+};
+
+const testStep: StepFn = async (state, { deps }) => {
+  const result = await deps.test(worktreeOf(state));
+  const next = { ...state, testSummary: result.summary };
+  if (result.passed) return next;
+  return { ...next, failed: true, reason: result.summary, feedback: feedbackFrom(result) };
+};
+
+function recordPullRequest(context: Context, { pr, created }: Published): void {
+  const { item, deps } = context;
+  upsertEntry(deps.ledger, { ...entryOf(context), id: item.id, pr: pr.number, prUrl: pr.url });
+  if (created) deps.ledger.counters.prsOpened += 1;
+  deps.save();
+}
+
+const gateStep: StepFn = async (state, context) => {
+  const { item, deps } = context;
+  const input = { item, worktree: worktreeOf(state), attempt: state.n };
+  const published = await deps.publish(input);
+  recordPullRequest(context, published);
+  const gate = await deps.awaitGate({ pr: published.pr.number, sha: published.sha });
+  // Not a failed fix: the run fails here, and a later one resumes this step and polls again.
+  if (gate.status === "TIMEOUT") {
+    const minutes = Math.round(gate.waitedMs / 60_000);
+    throw new Error(`quality gate still pending after ${minutes} min`);
+  }
+  const { status: gateStatus, newIssues } = gate;
+  const next = { ...state, commit: published.sha, gateStatus, newIssues: newIssues.length };
+  if (gate.passed) return next;
+  const reason = `quality gate ${gate.status} with ${gate.newIssues.length} new issue(s)`;
+  return { ...next, failed: true, reason, feedback: feedbackFrom(gate) };
+};
+
+async function handOverPullRequest(state: FlowState, context: Context): Promise<void> {
+  const { item, deps } = context;
+  const pr = await deps.github.findPullRequest(item.branch);
+  if (!pr) throw new Error(`No pull request for branch ${item.branch}`);
+  const { name } = await deps.getRule(item.rule);
+  const receipt = buildReceipt({
+    ...state,
+    item,
+    ruleName: name,
+    attempt: state.n,
+    projectKey: deps.sonarProjectKey,
+    pr: pr.number,
+    trail: readTrail(deps.checkpointDir(item.id)).filter((e) => e.name !== "input"),
+  });
+  await deps.github.upsertComment(pr.number, receiptMarker(item.id), receipt);
+  await deps.github.updatePullRequest(pr.number, { title: pullRequestTitle(name, item.file) });
+  await deps.github.removeLabel(pr.number, VERIFYING_LABEL);
+  await deps.github.addLabels(pr.number, ["night-crew"]);
+}
+
+const handover: StepFn = async (state, context) => {
+  const { item, deps } = context;
+  if (!state.failed) await handOverPullRequest(state, context);
+  endAttempt(deps.ledger, item.id, {
+    outcome: state.failed ? "failed" : "passed",
+    reason: state.reason,
+    feedback: state.feedback,
+    commit: state.commit,
+    tirionCostUsd: state.costUsd,
+    diff: state.diff,
+  });
+  if (!state.failed) setStatus(deps.ledger, item.id, "ready");
+  deps.save();
+  return state;
+};
+
+/** A step after a failed one does nothing and passes the failure on to `handover`. */
+const unlessFailed =
+  (step: StepFn): StepFn =>
+  async (state, context) =>
+    state.failed ? { ...state, skipped: true } : step(state, context);
+
+/** The state a step receives: the previous tool result's content. */
+const stateOf = (args: JsonObject): FlowState => args.content as unknown as FlowState;
+
+const RUNNERS: Record<StepId, (args: JsonObject, context: Context) => Promise<FlowState>> = {
+  select,
+  prepare: (args, context) => unlessFailed(prepare)(stateOf(args), context),
+  fix: (args, context) => unlessFailed(fixStep)(stateOf(args), context),
+  test: (args, context) => unlessFailed(testStep)(stateOf(args), context),
+  gate: (args, context) => unlessFailed(gateStep)(stateOf(args), context),
+  handover: (args, context) => handover(stateOf(args), context),
+};
+
+function stepTool(id: StepId, index: number, context: Context) {
+  return tool({
+    name: `nc_${id}`,
+    description: `Night Crew step ${id}`,
+    inputSchema: { type: "object" },
+    execute: async (args) => {
+      const { item, deps } = context;
+      const event = { agent: "workflow", item: item.id, step: index + 1 };
+      deps.log({ ...event, event: "step", data: { name: id } });
+      try {
+        const state = await RUNNERS[id](args as JsonObject, context);
+        // Step outputs are checkpointed as JSON, which has no `undefined`.
+        return JSON.parse(JSON.stringify(state)) as JsonObject;
+      } catch (error) {
+        // Omega masks a tool's error message, so it is logged here.
+        const message = error instanceof Error ? error.message : String(error);
+        deps.log({ ...event, event: "step_error", level: "error", data: { name: id, error: message } });
+        throw error;
+      }
+    },
+  });
+}
+
+function createFlow(context: Context) {
+  const { item, deps } = context;
+  const tools = new ToolRegistry();
+  for (const [index, id] of STEPS.entries()) tools.register(stepTool(id, index, context));
+  const { workflow } = defineWorkflow({
+    name: "night-crew-issue",
+    steps: [inputStep(), ...STEPS.map((id) => toolStep(id, `nc_${id}`)), outputStep()],
+  });
+  const save = checkpointSaver(deps.checkpointDir(item.id), deps.log);
+  const runner = new AgentWorkflowRunner({
+    runtime: new OmegaRuntime({ tools, providers: new ProviderRegistry() }),
+    // The steps are idempotent, so a resume may simply run them again.
+    journal: false,
+    superstepBudget: "per-invocation",
+    onEvent: async (event) => {
+      await save(event);
+      if (event.kind === "workflow.checkpointed") deps.shouldStop?.();
+    },
+  });
+  return { workflow, runner };
+}
+
+function logResume(context: Context, saved: SavedCheckpoint): void {
+  const { item, deps } = context;
+  const done = new Set(saved.checkpoint.completedNodeIds);
+  const index = STEPS.findIndex((id) => !done.has(id));
+  if (index < 0) return;
+  recordResume(deps.checkpointDir(item.id), STEPS[index]);
+  const message = `resumed at step ${index + 1}/${STEPS.length} (${STEPS[index]})`;
+  deps.log({ agent: "workflow", event: "resume", item: item.id, step: index + 1, data: { message } });
+}
+
+async function runAttempt(
+  context: Context,
+  input: JsonObject,
+  saved: SavedCheckpoint | undefined,
+): Promise<AgentWorkflowRunOutput> {
+  const { workflow, runner } = createFlow(context);
+  const request = { input, drain: context.deps.drain };
+  if (!saved) return runner.run(workflow, request);
+  logResume(context, saved);
+  return runner.resume(workflow, request, { checkpoint: saved.checkpoint });
+}
+
+function overBudget(context: Context): boolean {
+  const { budgets, ledger } = context.deps;
+  const { tirionCalls, prsOpened } = ledger.counters;
+  if (tirionCalls >= budgets.tirionCallsPerNight) return true;
+  return entryOf(context).pr === undefined && prsOpened >= budgets.prsPerNight;
+}
+
+async function giveUp(context: Context): Promise<ItemResult> {
+  const { item, deps } = context;
+  const entry = entryOf(context);
+  const reason = entry.attempts.at(-1)?.reason ?? "no attempts left";
+  if (entry.pr !== undefined) {
+    const comment = `Night Crew gave up after ${entry.attempts.length} attempt(s): ${reason}`;
+    await deps.github.closePullRequest(entry.pr, comment);
+  }
+  setStatus(deps.ledger, item.id, "gave_up", reason);
+  deps.save();
+  deps.log({ agent: "workflow", event: "gave_up", level: "warn", item: item.id, data: { reason } });
+  return finish(context, "gave_up");
+}
+
+function finish({ item, deps }: Context, status: "ready" | "gave_up"): ItemResult {
+  clearCheckpoint(deps.checkpointDir(item.id));
+  return { status };
+}
+
+function ensureEntry({ item, deps }: Context): void {
+  if (deps.ledger.entries[item.id]) return;
+  const { id, rule, file, branch, issues } = item;
+  const issueKeys = issues.map((issue) => issue.key);
+  upsertEntry(deps.ledger, { id, rule, file, branch, issueKeys, status: "queued", attempts: [] });
+  deps.save();
+}
+
+/** Runs or resumes one attempt. Returns a result only when the item cannot go on now. */
+async function nextAttempt(context: Context): Promise<ItemResult | undefined> {
+  const { item, deps } = context;
+  const entry = entryOf(context);
+  const open = openAttempt(entry);
+  const n = open?.n ?? entry.attempts.length + 1;
+  if (!open && n > deps.budgets.maxAttempts) return giveUp(context);
+  const dir = deps.checkpointDir(item.id);
+  // Without an open attempt, a checkpoint belongs to one that already ended.
+  if (!open) resetCheckpoint(dir);
+  const saved = loadCheckpoint(dir);
+  if (deps.shouldStop?.()) return { status: "stopped" };
+  if (!saved?.checkpoint.completedNodeIds.includes("fix") && overBudget(context)) {
+    deps.log({ agent: "workflow", event: "budget_reached", level: "warn", item: item.id });
+    return { status: "budget_reached" };
+  }
+  const feedback = entry.attempts[n - 2]?.feedback;
+  const input = { itemId: item.id, attempt: n, ...(feedback ? { feedback } : {}) };
+  const output = await runAttempt(context, input, saved);
+  if (output.status === "waiting") return { status: "stopped" };
+  if (output.status !== "succeeded") {
+    const failed = output.steps.find((step) => step.status === "failed")?.nodeId ?? "unknown";
+    throw new Error(`Workflow of ${item.id} ${output.status} at step ${failed}`);
+  }
+  return undefined;
+}
+
+/**
+ * Takes one item to `ready` or `gave_up`, resuming from a saved checkpoint. A real error (not a
+ * failed fix) throws and keeps the checkpoint for the next call.
+ */
+export async function runItem(item: WorkItem, deps: FlowDeps): Promise<ItemResult> {
+  const context = { item, deps };
+  ensureEntry(context);
+  for (;;) {
+    const { status } = entryOf(context);
+    if (status === "ready" || status === "gave_up") return finish(context, status);
+    const stopped = await nextAttempt(context);
+    if (stopped) return stopped;
+  }
+}

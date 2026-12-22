@@ -5,7 +5,8 @@ import { fakeFetch, fixture, json, type Call } from "./fakeFetch.ts";
 function client(answer: (call: Call) => Response) {
   const { fetchFn, calls } = fakeFetch(answer);
   const sleep = vi.fn(async () => {});
-  const github = createGitHubClient({ repo: "me/target", token: "gh-secret", fetchFn, sleep });
+  const getToken = async () => "gh-secret";
+  const github = createGitHubClient({ repo: "me/target", getToken, fetchFn, sleep });
   return { github, calls, sleep };
 }
 
@@ -119,6 +120,23 @@ describe("comments, labels and checks", () => {
     ]);
   });
 
+  it("removes a label and renames a pull request", async () => {
+    const { github, calls } = client(() => json({}));
+    await github.removeLabel(7, "night-crew:verifying");
+    await github.updatePullRequest(7, { title: "t" });
+    expect(sent(calls)).toEqual([
+      ["DELETE", "/repos/me/target/issues/7/labels/night-crew%3Averifying", undefined],
+      ["PATCH", "/repos/me/target/pulls/7", { title: "t" }],
+    ]);
+  });
+
+  it("accepts a 404 when removing a label, but no other error", async () => {
+    const missing = client(() => json({}, 404));
+    await expect(missing.github.removeLabel(7, "x")).resolves.toBeUndefined();
+    const forbidden = client(() => json({}, 403));
+    await expect(forbidden.github.removeLabel(7, "x")).rejects.toThrow("HTTP 403");
+  });
+
   it("lists check runs", async () => {
     const { github, calls } = client(() => json(fixture("github-check-runs")));
     expect(await github.listCheckRuns("abc")).toEqual([
@@ -136,6 +154,43 @@ describe("comments, labels and checks", () => {
     expect(String(error)).toContain("/repos/me/target/commits/abc/check-runs");
     expect(String(error)).toContain("HTTP 500");
     expect(String(error)).not.toContain("gh-secret");
+  });
+});
+
+describe("expiring tokens", () => {
+  function rotating(answer: (call: Call) => Response) {
+    const { fetchFn, calls } = fakeFetch(answer);
+    const clock = { ms: 0 };
+    let issued = 0;
+    const getToken = vi.fn(async () => `token-${++issued}`);
+    const options = { repo: "me/target", getToken, fetchFn, now: () => clock.ms };
+    return { github: createGitHubClient(options), calls, clock, getToken };
+  }
+  const used = (calls: Call[]) => calls.map((c) => c.headers.Authorization);
+
+  it("caches a token for at most 10 minutes", async () => {
+    const { github, calls, clock, getToken } = rotating(() => json([]));
+    await github.findPullRequest("b");
+    clock.ms = 10 * 60_000 - 1;
+    await github.findPullRequest("b");
+    expect(getToken).toHaveBeenCalledTimes(1);
+    clock.ms = 10 * 60_000;
+    await github.findPullRequest("b");
+    expect(used(calls)).toEqual(["Bearer token-1", "Bearer token-1", "Bearer token-2"]);
+  });
+
+  it("refreshes once after a 401 and retries", async () => {
+    const { github, calls } = rotating((call) =>
+      call.headers.Authorization === "Bearer token-1" ? json({}, 401) : json([]),
+    );
+    expect(await github.findPullRequest("b")).toBeUndefined();
+    expect(used(calls)).toEqual(["Bearer token-1", "Bearer token-2"]);
+  });
+
+  it("gives up on a second 401", async () => {
+    const { github, calls } = rotating(() => json({}, 401));
+    await expect(github.findPullRequest("b")).rejects.toThrow("HTTP 401");
+    expect(calls).toHaveLength(2);
   });
 });
 

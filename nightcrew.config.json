@@ -1,6 +1,6 @@
 {
   "target": {
-    "repo": "OWNER/night-crew-target",
+    "repo": "Jasjyot-Singh/night-crew-target",
     "baseBranch": "main",
     "localPath": "workspace/target",
     "worktreesPath": "workspace/worktrees",
@@ -8,9 +8,25 @@
     "testCommand": "npm test",
     "testTimeoutSec": 300
   },
-  "sonar": { "baseUrl": "https://sonarcloud.io", "organization": "ORG", "projectKey": "KEY" },
+  "sonar": {
+    "baseUrl": "https://sonarcloud.io",
+    "organization": "jasjyot-singh",
+    "projectKey": "Jasjyot-Singh_night-crew-target"
+  },
   "policy": {
-    "allowedRules": ["javascript:S3504"],
+    "allowedRules": [
+      "javascript:S3504",
+      "javascript:S7778",
+      "javascript:S7773",
+      "javascript:S6582",
+      "javascript:S6666",
+      "javascript:S4138",
+      "javascript:S7765",
+      "javascript:S7781",
+      "javascript:S6535",
+      "javascript:S6557",
+      "javascript:S7780"
+    ],
     "excludedPaths": ["node_modules/", "test/", "benchmarks/", ".github/"],
     "testedPaths": ["lib/", "examples/", "index.js"],
     "maxIssuesPerItem": 10,
@@ -18,7 +34,7 @@
     "maxChangedLines": 80,
     "recentChangeHours": 24
   },
-  "budgets": { "tirionCallsPerNight": 60, "prsPerNight": 15, "maxAttempts": 3 },
+  "budgets": { "tirionCallsPerNight": 40, "prsPerNight": 25, "maxAttempts": 3 },
   "loop": { "cycleMinutes": 20, "heartbeatMinutes": 5, "hours": 8 },
   "tirion": { "command": "tirion", "timeoutSec": 900, "extraArgs": [] }
 }

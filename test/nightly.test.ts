@@ -1,0 +1,137 @@
+import { EventEmitter } from "node:events";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createStopper,
+  handleSignals,
+  reportRestart,
+  runCycle,
+  runNight,
+  type CycleDeps,
+  type NightDeps,
+} from "../src/loop/nightly.ts";
+import { emptyLedger, issue, ledgerEntry, policy, workItem } from "./flowFakes.ts";
+
+const summary = { queued: 0, skipped: 0, ready: 0, gaveUp: 0, errors: 0 };
+
+function cycleDeps() {
+  const log = vi.fn();
+  return {
+    ensureClone: vi.fn(async () => {}),
+    install: vi.fn(async () => {}),
+    scout: vi.fn(async () => ["a", "b", "c"].map((n) => issue(n, { file: `lib/${n}.js` }))),
+    isRecentlyChanged: () => false,
+    runItem: vi.fn<CycleDeps["runItem"]>(async () => ({ status: "ready" })),
+    policy,
+    ledger: emptyLedger(),
+    save: vi.fn(),
+    log,
+    now: () => new Date(0),
+    stopper: createStopper(log, "STOP", () => false),
+  } satisfies CycleDeps;
+}
+
+describe("runCycle", () => {
+  it("runs queued items up to the limit", async () => {
+    const deps = cycleDeps();
+    expect(await runCycle(deps, { limit: 2 })).toEqual({ ...summary, queued: 3, ready: 2 });
+    expect(deps.ensureClone).toHaveBeenCalledBefore(deps.install);
+    expect(deps.install).toHaveBeenCalledBefore(deps.scout);
+  });
+
+  it("runs only the requested item", async () => {
+    const deps = cycleDeps();
+    await runCycle(deps, { item: "javascript-S3504--lib-b-js" });
+    expect(deps.runItem.mock.calls.map(([i]) => i.file)).toEqual(["lib/b.js"]);
+  });
+
+  it("logs a failing item and goes on until the budget is reached", async () => {
+    const deps = cycleDeps();
+    deps.runItem
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce({ status: "budget_reached" });
+    expect(await runCycle(deps)).toMatchObject({ errors: 1, stopped: "budget_reached" });
+    expect(deps.runItem).toHaveBeenCalledTimes(2);
+    expect(deps.log).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "item_error", level: "warn" }),
+    );
+  });
+
+  it("starts no item after a stop request", async () => {
+    const deps = cycleDeps();
+    deps.stopper.request("test");
+    await runCycle(deps);
+    expect(deps.runItem).not.toHaveBeenCalled();
+  });
+});
+
+function nightDeps() {
+  const clock = { ms: 0 };
+  const log = vi.fn();
+  const stop = { file: false };
+  const deps = {
+    cycle: vi.fn<NightDeps["cycle"]>(async () => summary),
+    ledger: emptyLedger(),
+    log,
+    now: () => new Date(clock.ms),
+    sleep: async (ms: number) => {
+      clock.ms += ms;
+    },
+    stopper: createStopper(log, "STOP", () => stop.file),
+    checkpointDir: () => "no-such-dir",
+    loop: { cycleMinutes: 20, heartbeatMinutes: 5 },
+  } satisfies NightDeps;
+  const logged = () => log.mock.calls.map(([e]) => e.event);
+  return { deps, stop, logged };
+}
+
+describe("runNight", () => {
+  it("runs a cycle every cycleMinutes until the hours are over", async () => {
+    const { deps, logged } = nightDeps();
+    deps.cycle.mockRejectedValueOnce(new Error("offline"));
+    await runNight(deps, { hours: 1 });
+    expect(deps.cycle).toHaveBeenCalledTimes(3);
+    expect(logged()).toEqual(["shift_start", "cycle_failed", "shift_end"]);
+  });
+
+  it("ends when the STOP file appears", async () => {
+    const { deps, stop, logged } = nightDeps();
+    deps.cycle.mockImplementationOnce(async () => {
+      stop.file = true;
+      return summary;
+    });
+    await runNight(deps, { hours: 8 });
+    expect(deps.cycle).toHaveBeenCalledTimes(1);
+    expect(logged()).toEqual(["shift_start", "stop_requested", "shift_end"]);
+  });
+});
+
+describe("signals and restart", () => {
+  it("stops on the first signal and exits on the second", () => {
+    const source = new EventEmitter();
+    const stopper = createStopper(vi.fn(), "STOP", () => false);
+    const exit = vi.fn();
+    const release = handleSignals(stopper, source, exit);
+    source.emit("SIGINT");
+    expect(stopper.signal.aborted).toBe(true);
+    expect(exit).not.toHaveBeenCalled();
+    source.emit("SIGTERM");
+    expect(exit).toHaveBeenCalledWith(130);
+    release();
+    expect(source.listenerCount("SIGINT")).toBe(0);
+  });
+
+  it("reports unfinished items", () => {
+    const ledger = emptyLedger();
+    const item = workItem("lib/a.js");
+    ledger.entries[item.id] = ledgerEntry(item, "in_progress");
+    const log = vi.fn();
+    reportRestart(ledger, log, () => "no-such-dir");
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "restart_detected",
+        item: item.id,
+        data: { lastStep: "none" },
+      }),
+    );
+  });
+});

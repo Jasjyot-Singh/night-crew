@@ -5,6 +5,7 @@ import {
   createShellSubagentProfile,
   LocalSandbox,
 } from "@future-agi/omega-core";
+import { childEnv } from "./exec.ts";
 
 export interface TirionOptions {
   prompt: string;
@@ -95,6 +96,16 @@ function failedToStart(stdout: string, stderr: string): boolean {
   return stdout === "" && /^(Failed to spawn |spawn (.* )?(E[A-Z]+|UNKNOWN)$)/.test(stderr.trim());
 }
 
+/**
+ * `inheritEnv` copies the whole host environment and cannot drop a variable, so every one that
+ * `childEnv` leaves out is overridden with an empty value.
+ */
+function withheldVariables(env: NodeJS.ProcessEnv): Record<string, string> {
+  const allowed = childEnv(env);
+  const withheld = Object.keys(env).filter((name) => !(name in allowed));
+  return Object.fromEntries(withheld.map((name) => [name, ""]));
+}
+
 /** Runs Tirion headless in `cwd`. Throws only when the binary cannot be started. */
 export async function runTirion(options: TirionOptions): Promise<TirionResult> {
   const { prompt, cwd, timeoutSec, extraArgs, runner = new CommandSubagentRunner() } = options;
@@ -120,7 +131,12 @@ export async function runTirion(options: TirionOptions): Promise<TirionResult> {
     ],
   });
   // Tirion needs the user's profile variables to find its credentials.
-  const sandbox = new LocalSandbox({ mode: "local", root: cwd, inheritEnv: true });
+  const sandbox = new LocalSandbox({
+    mode: "local",
+    root: cwd,
+    inheritEnv: true,
+    env: withheldVariables(process.env),
+  });
   try {
     const result = await runner.run({
       task: prompt,

@@ -1,0 +1,209 @@
+import { existsSync } from "node:fs";
+import { groupIssues } from "../agents/scout.ts";
+import { triage, type TriageInput } from "../agents/triage.ts";
+import type { PolicyConfig } from "../config.ts";
+import { loadCheckpoint } from "../state/checkpoints.ts";
+import { resetNightCountersIfNewNight, type Ledger } from "../state/ledger.ts";
+import { startHeartbeat, type Log } from "../state/logger.ts";
+import type { SonarIssue, WorkItem } from "../types.ts";
+import { STEPS, type ItemResult } from "../workflow/issueFlow.ts";
+
+const MINUTE_MS = 60_000;
+const SLEEP_SLICE_MS = 1000;
+const EXIT_INTERRUPTED = 130;
+
+export interface Stopper {
+  signal: AbortSignal;
+  request: (reason: string) => void;
+  /** True once a stop was requested or the STOP file exists. */
+  shouldStop: () => boolean;
+}
+
+export function createStopper(
+  log: Log,
+  stopFile = "STOP",
+  exists: (path: string) => boolean = existsSync,
+): Stopper {
+  const controller = new AbortController();
+  const request = (reason: string): void => {
+    if (controller.signal.aborted) return;
+    log({ agent: "loop", event: "stop_requested", data: { reason } });
+    controller.abort();
+  };
+  return {
+    signal: controller.signal,
+    request,
+    shouldStop() {
+      if (exists(stopFile)) request("STOP file");
+      return controller.signal.aborted;
+    },
+  };
+}
+
+interface SignalSource {
+  on(signal: NodeJS.Signals, listener: () => void): unknown;
+  off(signal: NodeJS.Signals, listener: () => void): unknown;
+}
+
+/** The first SIGINT or SIGTERM stops after the current step; the second exits at once. */
+export function handleSignals(
+  stopper: Stopper,
+  source: SignalSource = process,
+  exit: (code: number) => void = process.exit,
+): () => void {
+  let received = 0;
+  const listener = (): void => {
+    received += 1;
+    if (received === 1) stopper.request("signal");
+    else exit(EXIT_INTERRUPTED);
+  };
+  source.on("SIGINT", listener);
+  source.on("SIGTERM", listener);
+  return () => {
+    source.off("SIGINT", listener);
+    source.off("SIGTERM", listener);
+  };
+}
+
+export interface CycleDeps {
+  ensureClone: () => Promise<void>;
+  install: () => Promise<void>;
+  scout: () => Promise<SonarIssue[]>;
+  isRecentlyChanged: TriageInput["isRecentlyChanged"];
+  memoryAdvice?: TriageInput["memoryAdvice"];
+  runItem: (item: WorkItem) => Promise<ItemResult>;
+  policy: PolicyConfig;
+  ledger: Ledger;
+  save: () => void;
+  log: Log;
+  now: () => Date;
+  stopper: Stopper;
+}
+
+export interface CycleOptions {
+  limit?: number;
+  /** Only this work item. */
+  item?: string;
+  /** No item is started after this time. */
+  deadline?: number;
+}
+
+export interface CycleSummary {
+  queued: number;
+  skipped: number;
+  ready: number;
+  gaveUp: number;
+  errors: number;
+  stopped?: "budget_reached" | "stopped";
+}
+
+async function runOne(item: WorkItem, deps: CycleDeps, summary: CycleSummary): Promise<void> {
+  try {
+    const { status } = await deps.runItem(item);
+    if (status === "ready") summary.ready += 1;
+    else if (status === "gave_up") summary.gaveUp += 1;
+    else summary.stopped = status;
+  } catch (error) {
+    // Its checkpoint stays, so a later cycle resumes it; the other items still get their turn.
+    summary.errors += 1;
+    const message = error instanceof Error ? error.message : String(error);
+    deps.log({ agent: "loop", event: "item_error", level: "warn", item: item.id, data: { error: message } });
+  }
+}
+
+export async function runCycle(deps: CycleDeps, options: CycleOptions = {}): Promise<CycleSummary> {
+  const { limit = Infinity, deadline = Infinity } = options;
+  resetNightCountersIfNewNight(deps.ledger, deps.now());
+  deps.save();
+  await deps.ensureClone();
+  await deps.install();
+  const items = groupIssues(await deps.scout(), deps.policy.maxIssuesPerItem);
+  const { queue, skipped } = await triage({ ...deps, items });
+  for (const { item, reason } of skipped) {
+    deps.log({ agent: "triage", event: "skipped", item: item.id, data: { reason } });
+  }
+  const summary: CycleSummary = {
+    queued: queue.length,
+    skipped: skipped.length,
+    ready: 0,
+    gaveUp: 0,
+    errors: 0,
+  };
+  const selected = queue.filter((item) => !options.item || item.id === options.item);
+  for (const item of selected.slice(0, limit)) {
+    if (deps.stopper.shouldStop() || deps.now().getTime() >= deadline) break;
+    await runOne(item, deps, summary);
+    if (summary.stopped) break;
+  }
+  deps.log({ agent: "loop", event: "cycle_done", data: { ...summary } });
+  return summary;
+}
+
+/** Logs the items a previous process left unfinished. */
+export function reportRestart(
+  ledger: Ledger,
+  log: Log,
+  checkpointDir: (itemId: string) => string,
+): void {
+  for (const entry of Object.values(ledger.entries)) {
+    if (entry.status !== "in_progress") continue;
+    const completed = loadCheckpoint(checkpointDir(entry.id))?.checkpoint.completedNodeIds ?? [];
+    const lastStep = STEPS.findLast((id) => completed.includes(id)) ?? "none";
+    log({ agent: "loop", event: "restart_detected", item: entry.id, data: { lastStep } });
+  }
+}
+
+export interface NightDeps {
+  cycle: (options: CycleOptions) => Promise<CycleSummary>;
+  ledger: Ledger;
+  log: Log;
+  now: () => Date;
+  sleep: (ms: number) => Promise<void>;
+  stopper: Stopper;
+  checkpointDir: (itemId: string) => string;
+  loop: { cycleMinutes: number; heartbeatMinutes: number };
+}
+
+function statusCounts(ledger: Ledger): Record<string, number> {
+  const { tirionCalls, prsOpened } = ledger.counters;
+  const counts: Record<string, number> = { tirionCalls, prsOpened };
+  for (const { status } of Object.values(ledger.entries)) counts[status] = (counts[status] ?? 0) + 1;
+  return counts;
+}
+
+/** Sleeps in slices so that a stop request is noticed soon. */
+async function sleepUntil(deps: NightDeps, wakeAt: number): Promise<void> {
+  while (!deps.stopper.shouldStop()) {
+    const left = wakeAt - deps.now().getTime();
+    if (left <= 0) return;
+    await deps.sleep(Math.min(left, SLEEP_SLICE_MS));
+  }
+}
+
+async function guardedCycle(deps: NightDeps, deadline: number): Promise<void> {
+  try {
+    await deps.cycle({ deadline });
+  } catch (error) {
+    // For example the network is down: try again next cycle.
+    const message = error instanceof Error ? error.message : String(error);
+    deps.log({ agent: "loop", event: "cycle_failed", level: "error", data: { error: message } });
+  }
+}
+
+export async function runNight(deps: NightDeps, { hours }: { hours: number }): Promise<void> {
+  const { log, ledger, loop } = deps;
+  const deadline = deps.now().getTime() + hours * 60 * MINUTE_MS;
+  log({ agent: "loop", event: "shift_start", data: { hours } });
+  reportRestart(ledger, log, deps.checkpointDir);
+  const stopHeartbeat = startHeartbeat(log, loop.heartbeatMinutes * MINUTE_MS, () => statusCounts(ledger));
+  try {
+    while (!deps.stopper.shouldStop() && deps.now().getTime() < deadline) {
+      const nextAt = deps.now().getTime() + loop.cycleMinutes * MINUTE_MS;
+      await guardedCycle(deps, deadline);
+      await sleepUntil(deps, Math.min(nextAt, deadline));
+    }
+  } finally {
+    stopHeartbeat();
+    log({ agent: "loop", event: "shift_end", data: statusCounts(ledger) });
+  }
+}

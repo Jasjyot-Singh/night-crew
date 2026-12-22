@@ -30,4 +30,14 @@ This is step 3: the agents, the crash-safe workflow, the loop and the CLI. Plan 
        steps 1–3 completed, then call `runItem` again with working deps — assert it resumes at step 4,
        steps 1–3 are NOT executed again (count calls), and the item ends `ready`.
 
+8. Two hardening changes to the existing integrations (spec updates):
+   - **No secrets in child processes.** Add `childEnv(env = process.env)` to `exec.ts`: a copy of the
+     environment without `SONAR_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN`, `TELEGRAM_BOT_TOKEN` or any
+     variable whose name ends in `_TOKEN`, `_SECRET` or `_KEY`. `runCommand` uses it by default, and
+     `runTirion` passes it to the sandbox (keep `inheritEnv: true` but set the profile/sandbox env
+     from `childEnv`, so Tirion still sees USERPROFILE/LOCALAPPDATA/APPDATA/PATH but no tokens). Test it.
+   - **Expiring GitHub tokens.** The `gh` CLI issues tokens that expire within hours. Make the GitHub
+     client take a `getToken()` function instead of a fixed token, and cache the value for at most
+     10 minutes; on a 401 response, refresh the token once and retry. Test it.
+
 Then run `npm test` and `npm run typecheck`, fix everything, and finish with a short summary.

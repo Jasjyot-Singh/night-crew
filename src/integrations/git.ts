@@ -60,6 +60,10 @@ export async function headSha(dir: string): Promise<string> {
   return (await git(dir, ["rev-parse", "HEAD"])).trim();
 }
 
+export async function headMessage(dir: string): Promise<string> {
+  return git(dir, ["log", "-1", "--format=%B"]);
+}
+
 export interface WorktreeOptions {
   localPath: string;
   worktreesPath: string;

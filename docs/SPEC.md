@@ -47,6 +47,7 @@ src/
   agents/gatekeeper.ts    # tests, push, PR, gate polling, verdict
   agents/reporter.ts      # (later phase) morning report
   workflow/issueFlow.ts   # the 6-step Omega workflow for one work item
+  workflow/receipt.ts     # the PR receipt comment
   loop/nightly.ts         # cycles, budgets, STOP file, heartbeat
 test/                     # vitest
 runs/                     # logs (committed)
@@ -169,11 +170,15 @@ tree on timeout. Output capped at 1 MB per stream.
 output of `gh auth token`. Methods:
 - `findPullRequest(branch)`: GET `/repos/{repo}/pulls?head={owner}:{branch}&state=all` → first PR
   `{ number, url, state, draft, nodeId, headSha, merged }` or `undefined`.
-- `createPullRequest({ branch, base, title, body, draft: true })`.
-- `markReadyForReview(nodeId)`: GraphQL `markPullRequestReadyForReview`.
+- `createPullRequest({ branch, base, title, body, draft })` (Night Crew passes `draft: false`:
+  SonarQube Cloud does not analyse draft pull requests).
+- `updatePullRequest(number, { title })`: PATCH `/repos/{repo}/pulls/{number}`.
+- `markReadyForReview(nodeId)`: GraphQL `markPullRequestReadyForReview`; only a fallback for a
+  found pull request that is still a draft.
 - `upsertComment(number, marker, body)`: find an issue comment whose body contains the marker
   (`<!-- nightcrew:<itemId> -->`); PATCH it, else POST a new one. Body always contains the marker.
 - `addLabels(number, labels)`, `closePullRequest(number, comment?)`.
+- `removeLabel(number, label)`: DELETE `/repos/{repo}/issues/{number}/labels/{label}`; a 404 is fine.
 - `listCheckRuns(sha)`: GET `/repos/{repo}/commits/{sha}/check-runs` →
   `[{ name, status, conclusion }]`.
 - Base `https://api.github.com`, headers `Authorization: Bearer`, `Accept:
@@ -255,14 +260,17 @@ by file path. Logs `triage_done` with queued/skipped counts.
 - `runTests(worktree, target)` → `{ passed, summary, tail }` (`tail` = last 60 lines of output).
 - `publish({ item, worktree, attempt })`: commit (message
   `fix(sonar): <rule name> in <file>` + blank line + `Night Crew attempt <n>. Fixes: <issue keys>`),
-  push, then find-or-create the PR (draft) with title `🌙 Night Crew: <rule name> in <file>` and a
-  short body. Idempotent: if the commit already exists on the remote branch and the PR exists,
+  push, then find-or-create the PR (**not** a draft: SonarQube Cloud does not analyse drafts) with
+  title `🌙 [verifying] Night Crew: <rule name> in <file>`, a short body and the label
+  `night-crew:verifying`. A found open PR gets the same title and label, and is marked ready if it
+  is still a draft. Idempotent: if the commit already exists on the remote branch and the PR exists,
   reuse them.
 - `awaitGate({ pr, sha })`: poll every 20 s (max `gateTimeoutMin` = 20 min) until a check run whose
   name matches `/sonar/i` on `sha` is `completed`; then read `getQualityGate({ pullRequest })` and
   `searchIssues({ pullRequest })` (these are the NEW issues the PR introduced). Verdict:
   `passed` = gate status `OK` and zero new issues. Returns `{ passed, status, newIssues,
-  conditions, waitedMs }`. On timeout returns `{ passed: false, status: "TIMEOUT" }`.
+  conditions, waitedMs }`. On timeout returns `{ passed: false, status: "TIMEOUT" }` (the gate
+  step turns this into an error, see section 7).
 - `feedbackFrom(result)`: builds the retry feedback text from test tail or new issues.
 
 ## 7. The workflow (`workflow/issueFlow.ts`)
@@ -278,7 +286,7 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
 | 3 | `fix` | `nc_fix` | Fixer: Tirion + diff guard (skip Tirion if this attempt's commit already exists) |
 | 4 | `test` | `nc_test` | Gatekeeper.runTests |
 | 5 | `gate` | `nc_gate` | Gatekeeper.publish + awaitGate |
-| 6 | `handover` | `nc_handover` | on pass: mark PR ready, upsert receipt comment, label `night-crew`, ledger `ready`; on fail: record reason |
+| 6 | `handover` | `nc_handover` | on pass: upsert receipt comment, rename the PR to `🌙 Night Crew: <rule name> in <file>`, remove label `night-crew:verifying`, add `night-crew`, ledger `ready`; on fail: record reason |
 
 - Each tool returns `{ ok: true, ... }` for success. A business failure (Tirion made no change,
   tests failed, gate failed) is NOT a thrown error: the tool returns `{ ok: true, failed: true,
@@ -286,11 +294,20 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
   through without doing work (`{ ok: true, skipped: true }`), so the workflow always reaches
   `handover`, which records the attempt outcome. Use `failOnError: false` nowhere; real errors
   (network down) throw and fail the run, leaving a `failed` checkpoint to resume from.
+- A gate timeout is not a failed fix: the `gate` step throws `quality gate still pending after N
+  min`, so the attempt is not used up. The next `runItem` call resumes at the gate step (publish is
+  idempotent, so it only polls again).
+- The receipt (`workflow/receipt.ts`) keeps the hidden marker and lists: rule key and name, file,
+  each issue line and message, attempt number, test summary, gate status linking to
+  `https://sonarcloud.io/summary/new_code?id=<projectKey>&pullRequest=<n>`, number of new issues,
+  diff stats (+/− lines), Tirion cost when known, and the step trail from `checkpoints.jsonl`
+  (step names with times, including `resume` events, which are appended to that file). A new
+  attempt drops the saved checkpoint but keeps the trail.
 - `runItem(item, deps)`: loops attempts 1..`maxAttempts`. Before each attempt: if a saved
   checkpoint exists for the item, call `runner.resume(workflow, { input }, { checkpoint })` and log
   `resume` with the step it resumes at (e.g. `resumed at step 4/6 (test)`), else `runner.run`.
   After a failed attempt with feedback, start the next attempt with that feedback. After the last
-  failed attempt: close the draft PR (if any) with a comment explaining why, ledger `gave_up`.
+  failed attempt: close the PR (if any) with a comment explaining why, ledger `gave_up`.
   Always clear the checkpoint when an item is finished (`ready` or `gave_up`).
 - Budget check before each attempt: if `counters.tirionCalls >= tirionCallsPerNight` stop with
   `budget_reached`.
@@ -299,7 +316,9 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
 ## 8. The loop (`loop/nightly.ts`) and CLI (`cli.ts`)
 
 - `runCycle(deps, { limit? })`: ensureClone → install deps once per cycle → scout → triage → for
-  each queued item (up to `limit`, and while budgets allow) `runItem`. Returns a summary.
+  each queued item (up to `limit`, and while budgets allow) `runItem`. An error from `runItem` is
+  logged as `item_error` (warn) and the next item runs; the failed one is resumed in a later cycle.
+  Returns a summary.
 - `runNight(deps, { hours })`: log `shift_start`; start heartbeat; repeat `runCycle`, then sleep
   until the next cycle (`cycleMinutes`) — stop when `hours` elapsed, when a `STOP` file exists in
   the project root (log `stop_requested`, finish the current step), or on SIGINT/SIGTERM (finish
@@ -309,7 +328,9 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
 - CLI:
   - `node src/cli.ts once [--limit N] [--item <id>]` — one cycle (used for M2 tests).
   - `node src/cli.ts run [--hours H]` — the night shift.
-  - `node src/cli.ts scout` — print open issues grouped by rule with counts (no changes).
+  - `node src/cli.ts scout` — print open issues grouped by rule with counts, then the triage
+    preview: number of items that would be queued, the first 15 ids with issue counts, and skipped
+    items counted by reason (no changes; without a clone nothing counts as recently changed).
   - `node src/cli.ts status` — print ledger summary.
 - `package.json` scripts: `start` (`node src/cli.ts run`), `once`, `scout`, `status`,
   `test` (`vitest run`), `coverage` (`vitest run --coverage`), `typecheck` (`tsc --noEmit`).

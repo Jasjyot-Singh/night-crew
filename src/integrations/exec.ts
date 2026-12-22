@@ -6,7 +6,7 @@ export interface RunOptions {
   /** Run `command` (a full command line) through the system shell. */
   shell?: boolean;
   input?: string;
-  /** Added on top of the current environment. */
+  /** Added on top of `childEnv()`, the current environment without secrets. */
   env?: NodeJS.ProcessEnv;
 }
 
@@ -16,6 +16,13 @@ export interface RunResult {
   stderr: string;
   durationMs: number;
   timedOut: boolean;
+}
+
+const SECRET_NAME = /(_TOKEN|_SECRET|_KEY)$/i;
+
+/** A copy of `env` without tokens, secrets and keys, safe to hand to a child process. */
+export function childEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !SECRET_NAME.test(name)));
 }
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
@@ -66,7 +73,7 @@ function killTree(child: ChildProcess): void {
 function start(command: string, args: string[], options: RunOptions): ChildProcess {
   const spawnOptions = {
     cwd: options.cwd,
-    env: { ...process.env, ...options.env },
+    env: { ...childEnv(), ...options.env },
     // A process group of its own lets POSIX kill the whole tree.
     detached: !isWindows,
   };

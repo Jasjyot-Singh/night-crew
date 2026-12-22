@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runCommand } from "../src/integrations/exec.ts";
+import { childEnv, runCommand } from "../src/integrations/exec.ts";
 import { useTempDir } from "./helpers.ts";
 
 const temp = useTempDir();
@@ -13,6 +13,30 @@ function isAlive(pid: number): boolean {
     return (error as NodeJS.ErrnoException).code !== "ESRCH";
   }
 }
+
+describe("childEnv", () => {
+  it("drops tokens, secrets and keys and keeps the rest", () => {
+    const env = {
+      PATH: "p",
+      USERPROFILE: "u",
+      SONAR_TOKEN: "1",
+      GITHUB_TOKEN: "2",
+      GH_TOKEN: "3",
+      TELEGRAM_BOT_TOKEN: "4",
+      client_secret: "5",
+      OPENAI_API_KEY: "6",
+    };
+    expect(childEnv(env)).toEqual({ PATH: "p", USERPROFILE: "u" });
+    expect(env.SONAR_TOKEN).toBe("1");
+  });
+
+  it("is what a child process gets by default", async () => {
+    vi.stubEnv("SONAR_TOKEN", "leak");
+    const result = await node("process.stdout.write(String(process.env.SONAR_TOKEN))");
+    vi.unstubAllEnvs();
+    expect(result.stdout).toBe("undefined");
+  });
+});
 
 describe("runCommand", () => {
   it("returns output and a non-zero exit code without throwing", async () => {

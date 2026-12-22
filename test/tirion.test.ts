@@ -112,6 +112,21 @@ describe("runTirion", () => {
     ]);
   });
 
+  it("gives Tirion the profile variables but no secrets", async () => {
+    vi.stubEnv("SONAR_TOKEN", "leak-1");
+    vi.stubEnv("MY_API_KEY", "leak-2");
+    vi.stubEnv("NC_PLAIN", "kept");
+    let seen = "";
+    const run: CommandSubagentRunner["run"] = async ({ sandbox }) => {
+      const script =
+        "const e = process.env; console.log([e.SONAR_TOKEN, e.MY_API_KEY, e.NC_PLAIN].join('|'))";
+      seen = (await sandbox.run({ command: process.execPath, args: ["-e", script] })).stdout;
+      return fakeRunner(0, output).run({} as never);
+    };
+    await runTirion({ ...options(), runner: { run } });
+    expect(seen.trim()).toBe("||kept");
+  }, 20_000);
+
   it("returns a failed run without throwing", async () => {
     const runner = fakeRunner(2, "", "model unavailable");
     expect(await runTirion({ ...options(), runner })).toMatchObject({

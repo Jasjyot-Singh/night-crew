@@ -1,10 +1,12 @@
-import { createRequester, type FetchFn, type Sleep } from "./http.ts";
+import { createRequester, HttpError, type FetchFn, type Sleep, type TokenSource } from "./http.ts";
 import type { runCommand } from "./exec.ts";
 
 export interface GitHubClientOptions {
   /** "owner/name" */
   repo: string;
-  token: string;
+  /** The tokens of `gh` expire, so the client asks again instead of holding one. */
+  getToken: () => Promise<string>;
+  now?: () => number;
   fetchFn?: FetchFn;
   sleep?: Sleep;
 }
@@ -39,6 +41,9 @@ export interface GitHubClient {
   markReadyForReview(nodeId: string): Promise<void>;
   upsertComment(number: number, marker: string, body: string): Promise<void>;
   addLabels(number: number, labels: string[]): Promise<void>;
+  /** A label the issue does not have is not an error. */
+  removeLabel(number: number, label: string): Promise<void>;
+  updatePullRequest(number: number, changes: { title: string }): Promise<void>;
   closePullRequest(number: number, comment?: string): Promise<void>;
   listCheckRuns(sha: string): Promise<CheckRun[]>;
 }
@@ -60,6 +65,22 @@ interface RawComment {
 
 const PAGE_SIZE = 100;
 const TOKEN_TIMEOUT_MS = 30_000;
+const TOKEN_TTL_MS = 10 * 60_000;
+
+function cachedToken(getToken: () => Promise<string>, now: () => number): TokenSource {
+  let cached: { value: string; at: number } | undefined;
+  return {
+    async get() {
+      if (!cached || now() - cached.at >= TOKEN_TTL_MS) {
+        cached = { value: await getToken(), at: now() };
+      }
+      return cached.value;
+    },
+    invalidate() {
+      cached = undefined;
+    },
+  };
+}
 
 const MARK_READY = `mutation($id: ID!) {
   markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } }
@@ -75,6 +96,8 @@ export async function resolveGitHubToken(
   const result = await run("gh", ["auth", "token"], {
     cwd: process.cwd(),
     timeoutMs: TOKEN_TIMEOUT_MS,
+    // gh itself honours GH_TOKEN, which child processes otherwise do not get.
+    env: env.GH_TOKEN ? { GH_TOKEN: env.GH_TOKEN } : undefined,
   });
   const token = result.stdout.trim();
   if (result.code !== 0 || !token) {
@@ -100,6 +123,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
   const [owner] = repo.split("/");
   const request = createRequester({
     ...options,
+    token: cachedToken(options.getToken, options.now ?? Date.now),
     service: "GitHub",
     baseUrl: "https://api.github.com",
     headers: {
@@ -160,6 +184,19 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
 
     async addLabels(number, labels) {
       await request("POST", `/repos/${repo}/issues/${number}/labels`, { labels });
+    },
+
+    async removeLabel(number, label) {
+      const path = `/repos/${repo}/issues/${number}/labels/${encodeURIComponent(label)}`;
+      try {
+        await request("DELETE", path);
+      } catch (error) {
+        if (!(error instanceof HttpError && error.status === 404)) throw error;
+      }
+    },
+
+    async updatePullRequest(number, { title }) {
+      await request("PATCH", `/repos/${repo}/pulls/${number}`, { title });
     },
 
     async closePullRequest(number, comment) {
