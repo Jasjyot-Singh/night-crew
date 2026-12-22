@@ -69,6 +69,13 @@ describe("fix", () => {
     expect(fake.resetHard).not.toHaveBeenCalled();
   });
 
+  it("gives the first 300 chars of Tirion's error as the reason", async () => {
+    const fake = deps([]);
+    fake.runTirion.mockResolvedValue({ ...tirionResult(false), error: "e".repeat(400) });
+    const { reason } = await fix({ ...input, deps: fake });
+    expect(reason).toBe(`Tirion failed (exit 1): ${"e".repeat(300)}`);
+  });
+
   it.each([
     [deps([]), "no change made"],
     [deps(["lib/a.js"], false), "Tirion failed (exit 1): done"],

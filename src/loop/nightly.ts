@@ -6,11 +6,13 @@ import { loadCheckpoint } from "../state/checkpoints.ts";
 import { resetNightCountersIfNewNight, type Ledger } from "../state/ledger.ts";
 import { startHeartbeat, type Log } from "../state/logger.ts";
 import type { SonarIssue, WorkItem } from "../types.ts";
-import { STEPS, type ItemResult } from "../workflow/issueFlow.ts";
+import { STEPS, TirionUnavailableError, type ItemResult } from "../workflow/issueFlow.ts";
 
 const MINUTE_MS = 60_000;
 const SLEEP_SLICE_MS = 1000;
 const EXIT_INTERRUPTED = 130;
+/** This many items in a row that Tirion could not run means the setup is broken. */
+const MAX_UNAVAILABLE_IN_ROW = 3;
 
 export interface Stopper {
   signal: AbortSignal;
@@ -94,10 +96,15 @@ export interface CycleSummary {
   ready: number;
   gaveUp: number;
   errors: number;
-  stopped?: "budget_reached" | "stopped";
+  stopped?: "budget_reached" | "stopped" | "tirion_unavailable";
 }
 
-async function runOne(item: WorkItem, deps: CycleDeps, summary: CycleSummary): Promise<void> {
+/** Returns the error when Tirion could not run for this item. */
+async function runOne(
+  item: WorkItem,
+  deps: CycleDeps,
+  summary: CycleSummary,
+): Promise<string | undefined> {
   try {
     const { status } = await deps.runItem(item);
     if (status === "ready") summary.ready += 1;
@@ -108,6 +115,27 @@ async function runOne(item: WorkItem, deps: CycleDeps, summary: CycleSummary): P
     summary.errors += 1;
     const message = error instanceof Error ? error.message : String(error);
     deps.log({ agent: "loop", event: "item_error", level: "warn", item: item.id, data: { error: message } });
+    if (error instanceof TirionUnavailableError) return message;
+  }
+  return undefined;
+}
+
+async function runQueue(
+  items: WorkItem[],
+  deps: CycleDeps,
+  summary: CycleSummary,
+  deadline: number,
+): Promise<void> {
+  let unavailableInRow = 0;
+  for (const item of items) {
+    if (deps.stopper.shouldStop() || deps.now().getTime() >= deadline) return;
+    const error = await runOne(item, deps, summary);
+    unavailableInRow = error === undefined ? 0 : unavailableInRow + 1;
+    if (unavailableInRow >= MAX_UNAVAILABLE_IN_ROW) {
+      summary.stopped = "tirion_unavailable";
+      deps.log({ agent: "loop", event: "tirion_unavailable", level: "error", data: { error } });
+    }
+    if (summary.stopped) return;
   }
 }
 
@@ -130,11 +158,7 @@ export async function runCycle(deps: CycleDeps, options: CycleOptions = {}): Pro
     errors: 0,
   };
   const selected = queue.filter((item) => !options.item || item.id === options.item);
-  for (const item of selected.slice(0, limit)) {
-    if (deps.stopper.shouldStop() || deps.now().getTime() >= deadline) break;
-    await runOne(item, deps, summary);
-    if (summary.stopped) break;
-  }
+  await runQueue(selected.slice(0, limit), deps, summary, deadline);
   deps.log({ agent: "loop", event: "cycle_done", data: { ...summary } });
   return summary;
 }

@@ -54,6 +54,15 @@ function section<S extends Shape>(shape: S): Check<Checked<S>> {
   };
 }
 
+const textRecord = check(
+  "an object with string values",
+  (v): v is Record<string, string> =>
+    isRecord(v) && Object.values(v).every((entry) => typeof entry === "string"),
+);
+
+const optionalTextRecord: Check<Record<string, string>> = (value, name) =>
+  value === undefined ? {} : textRecord(value, name);
+
 const configShape = section({
   target: section({
     repo: repoName,
@@ -76,7 +85,12 @@ const configShape = section({
   }),
   budgets: section({ tirionCallsPerNight: count, prsPerNight: count, maxAttempts: count }),
   loop: section({ cycleMinutes: positive, heartbeatMinutes: positive, hours: positive }),
-  tirion: section({ command: text, timeoutSec: count, extraArgs: textList }),
+  tirion: section({
+    command: text,
+    timeoutSec: count,
+    extraArgs: textList,
+    env: optionalTextRecord,
+  }),
 });
 
 export type Config = ReturnType<typeof configShape>;

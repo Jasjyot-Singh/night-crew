@@ -1,0 +1,79 @@
+[2026-12-22 15:54:31] scout      scout_done   total=88 githubactions:S8543=1 text:S8564=1 javascript:S3776=1 javascript:S9383=1 javascript:S6836=1 javascript:S2814=2 javascript:S2392=1 javascript:S7773=7 javascript:S6666=5 javascript:S7765=3 javascript:S3504=14 javascript:S6582=7 javascript:S7781=2 javascript:S7780=5 javascript:S3358=1 javascript:S7758=1 javascript:S4138=4 javascript:S1121=1 javascript:S7786=2 css:S4649=1 Web:InputWithoutLabelCheck=1 javascript:S8786=2 javascript:S7740=4 javascript:S6557=1 javascript:S7751=1 javascript:S6535=1 javascript:S6437=2 javascript:S7760=1 javascript:S7778=11 javascript:S7726=1 javascript:S4619=1 javascript:S2870=1
+[2026-12-22 15:54:32] triage     triage_done  queued=31 skipped=27
+[2026-12-22 15:54:32] triage     skipped      item=githubactions-S8543---github-workflows-test-yml  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=text-S8564--package-json  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S3776--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S9383--examples-search-index-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S6836--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S2814--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S2392--lib-utils-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S3358--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S7758--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S1121--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S7786--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=css-S4649--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=Web-InputWithoutLabelCheck--examples-search-public-index-html  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S8786--examples-markdown-index-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S7740--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S7740--lib-response-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S7786--lib-application-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S7751--lib-view-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S6437--examples-session-index-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S6437--examples-session-redis-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S2814--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S7740--examples-view-constructor-github-view-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S8786--examples-view-constructor-index-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S7760--examples-route-map-index-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S7726--examples-mvc-lib-boot-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S4619--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] triage     skipped      item=javascript-S2870--examples-resource-index-js  reason=rule not on the safe allowlist
+[2026-12-22 15:54:32] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=input phase=after_superstep
+[2026-12-22 15:54:32] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=1/6  name=select
+[2026-12-22 15:54:32] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=select phase=after_superstep
+[2026-12-22 15:54:32] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=2/6  name=prepare
+[2026-12-22 15:54:43] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=prepare phase=after_superstep
+[2026-12-22 15:54:43] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=3/6  name=fix
+[2026-12-22 15:54:44] fixer      tirion_done  item=javascript-S3504--examples-content-negotiation-db-js step=3/6 attempt=1  ok=false cost=unknown
+[2026-12-22 15:54:44] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=fix phase=after_superstep
+[2026-12-22 15:54:44] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=4/6  name=test
+[2026-12-22 15:54:44] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=test phase=after_superstep
+[2026-12-22 15:54:44] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=5/6  name=gate
+[2026-12-22 15:54:44] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=gate phase=after_superstep
+[2026-12-22 15:54:44] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=6/6  name=handover
+[2026-12-22 15:54:44] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=handover phase=after_superstep
+[2026-12-22 15:54:44] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=final phase=after_superstep
+[2026-12-22 15:54:44] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=final phase=finished
+[2026-12-22 15:54:44] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=input phase=after_superstep
+[2026-12-22 15:54:44] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=1/6  name=select
+[2026-12-22 15:54:44] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=select phase=after_superstep
+[2026-12-22 15:54:44] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=2/6  name=prepare
+[2026-12-22 15:54:44] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=prepare phase=after_superstep
+[2026-12-22 15:54:44] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=3/6  name=fix
+[2026-12-22 15:54:45] fixer      tirion_done  item=javascript-S3504--examples-content-negotiation-db-js step=3/6 attempt=2  ok=false cost=unknown
+[2026-12-22 15:54:45] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=fix phase=after_superstep
+[2026-12-22 15:54:45] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=4/6  name=test
+[2026-12-22 15:54:45] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=test phase=after_superstep
+[2026-12-22 15:54:45] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=5/6  name=gate
+[2026-12-22 15:54:45] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=gate phase=after_superstep
+[2026-12-22 15:54:45] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=6/6  name=handover
+[2026-12-22 15:54:45] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=handover phase=after_superstep
+[2026-12-22 15:54:45] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=final phase=after_superstep
+[2026-12-22 15:54:45] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=final phase=finished
+[2026-12-22 15:54:45] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=input phase=after_superstep
+[2026-12-22 15:54:45] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=1/6  name=select
+[2026-12-22 15:54:45] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=select phase=after_superstep
+[2026-12-22 15:54:45] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=2/6  name=prepare
+[2026-12-22 15:54:45] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=prepare phase=after_superstep
+[2026-12-22 15:54:45] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=3/6  name=fix
+[2026-12-22 15:54:46] fixer      tirion_done  item=javascript-S3504--examples-content-negotiation-db-js step=3/6 attempt=3  ok=false cost=unknown
+[2026-12-22 15:54:46] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=fix phase=after_superstep
+[2026-12-22 15:54:46] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=4/6  name=test
+[2026-12-22 15:54:46] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=test phase=after_superstep
+[2026-12-22 15:54:46] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=5/6  name=gate
+[2026-12-22 15:54:46] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=gate phase=after_superstep
+[2026-12-22 15:54:46] workflow   step         item=javascript-S3504--examples-content-negotiation-db-js step=6/6  name=handover
+[2026-12-22 15:54:46] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=handover phase=after_superstep
+[2026-12-22 15:54:46] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=final phase=after_superstep
+[2026-12-22 15:54:46] workflow   checkpoint   item=javascript-S3504--examples-content-negotiation-db-js  lastStep=final phase=finished
+[2026-12-22 15:54:46] workflow   gave_up      item=javascript-S3504--examples-content-negotiation-db-js  reason=Tirion failed (exit 1): outcome: failed
+[2026-12-22 15:54:46] loop       cycle_done   queued=31 skipped=27 ready=0 gaveUp=1 errors=0

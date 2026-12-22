@@ -84,9 +84,13 @@ naming the field):
   },
   "budgets": { "tirionCallsPerNight": 60, "prsPerNight": 15, "maxAttempts": 3 },
   "loop": { "cycleMinutes": 20, "heartbeatMinutes": 5, "hours": 8 },
-  "tirion": { "command": "tirion", "timeoutSec": 900, "extraArgs": [] }
+  "tirion": { "command": "tirion", "timeoutSec": 900, "extraArgs": [],
+    "env": { "TIRION_BUILD_PROVIDER_PROFILE": "claude_code", "TIRION_BUILD_BASE_MODEL": "claude-sonnet-5-6" } }
 }
 ```
+
+`tirion.env` is optional (default `{}`): an object of string values added to Tirion's environment
+(see 5.5), for example its provider settings.
 
 Env (`.env`, never committed): `SONAR_TOKEN`, `SONAR_ORG` (overrides `sonar.organization` when
 set), `GITHUB_TOKEN` (optional: when absent, `github.ts` gets a token by running `gh auth token`),
@@ -204,15 +208,18 @@ output of `gh auth token`. Methods:
 ### 5.5 Tirion (`integrations/tirion.ts`)
 Run Tirion as an Omega CLI subagent (cookbook 52 pattern) using `CommandSubagentRunner`,
 `createShellSubagentProfile` and `LocalSandbox` from `@future-agi/omega-core`.
-- `runTirion({ prompt, cwd, timeoutSec, command, extraArgs, runner? })`:
+- `runTirion({ prompt, cwd, timeoutSec, command, extraArgs, env?, runner? })`:
   profile command = resolved Tirion path; args = `["--prompt", "-", "--format", "result-json",
   "--access", "workspace", "--prompt-permission-mode", "auto-approve-ask", "--timeout",
   String(timeoutSec), "--quiet", ...extraArgs]`; the task (prompt) is written to stdin.
   The sandbox is `new LocalSandbox({ mode: "local", root: cwd, inheritEnv: true })` (Tirion needs
-  the user's profile env to find its credentials).
+  the user's profile env to find its credentials). Variables that `childEnv` withholds are blanked,
+  then `env` (config `tirion.env`) is added on top.
 - Parse stdout as the `result-json` aggregate when possible; return
-  `{ ok, exitCode, summary, costUsd?, raw, durationMs }`. `ok` = exit code 0. Never throw on a
-  failed run; throw only when the binary cannot be started.
+  `{ ok, exitCode, summary, costUsd?, error?, modelSteps?, timedOut?, raw, durationMs }`. `ok` =
+  exit code 0. `error` and `modelSteps` are the result's `error` and `model_steps`. `timedOut` is set
+  when the run was killed or lasted at least `timeoutSec`. Never throw on a failed run; throw
+  `TirionStartError` only when the binary cannot be started.
 - Exported pure helper `parseTirionResult(stdout)` (unit-tested with fixtures) that tolerates
   unknown shapes: looks for a final answer text and a total cost number if present.
 
@@ -254,7 +261,8 @@ by file path. Logs `triage_done` with queued/skipped counts.
   fail when no file changed (`no change made`), when a file other than `item.file` changed
   (`changed files outside scope: …`), or when added+removed > `maxChangedLines`
   (`diff too large`). On guard failure, `resetHard` the worktree to the start commit.
-  Returns `{ ok, reason?, diff, tirion }`.
+  Returns `{ ok, reason?, diff, tirion }`. A Tirion failure reason carries the first 300 chars of
+  Tirion's `error` when there is one, else its summary.
 
 ### 6.4 Gatekeeper (`agents/gatekeeper.ts`)
 - `runTests(worktree, target)` → `{ passed, summary, tail }` (`tail` = last 60 lines of output).
@@ -294,6 +302,13 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
   through without doing work (`{ ok: true, skipped: true }`), so the workflow always reaches
   `handover`, which records the attempt outcome. Use `failOnError: false` nowhere; real errors
   (network down) throw and fail the run, leaving a `failed` checkpoint to resume from.
+- An infrastructure failure is not a failed fix. When Tirion failed and `modelSteps` is 0, or it
+  timed out with no diff, or it could not be started, the `fix` step throws
+  `Tirion could not run: <error>`: the attempt is not used up, `counters.tirionCalls` is not
+  increased, and the next `runItem` call resumes at the fix step. A run that did work (model steps
+  > 0) without an acceptable change is a normal failed attempt.
+- `tirion_done` logs `ok`, `cost`, `modelSteps`, `durationMs` and, when present, `error` (first 300
+  chars).
 - A gate timeout is not a failed fix: the `gate` step throws `quality gate still pending after N
   min`, so the attempt is not used up. The next `runItem` call resumes at the gate step (publish is
   idempotent, so it only polls again).
@@ -318,7 +333,8 @@ One Omega workflow per work-item attempt, built with `defineWorkflow`, `inputSte
 - `runCycle(deps, { limit? })`: ensureClone → install deps once per cycle → scout → triage → for
   each queued item (up to `limit`, and while budgets allow) `runItem`. An error from `runItem` is
   logged as `item_error` (warn) and the next item runs; the failed one is resumed in a later cycle.
-  Returns a summary.
+  Returns a summary. If three items in a row fail with `Tirion could not run` in one cycle, the
+  cycle stops and logs `tirion_unavailable` (error level) with the last error.
 - `runNight(deps, { hours })`: log `shift_start`; start heartbeat; repeat `runCycle`, then sleep
   until the next cycle (`cycleMinutes`) — stop when `hours` elapsed, when a `STOP` file exists in
   the project root (log `stop_requested`, finish the current step), or on SIGINT/SIGTERM (finish

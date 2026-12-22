@@ -11,7 +11,7 @@ import {
   type AgentWorkflowRunOutput,
   type JsonObject,
 } from "@future-agi/omega-core";
-import type { FixInput, FixResult } from "../agents/fixer.ts";
+import { failureText, type FixInput, type FixResult } from "../agents/fixer.ts";
 import {
   VERIFYING_LABEL,
   feedbackFrom,
@@ -24,6 +24,7 @@ import {
 import type { Config } from "../config.ts";
 import type { GitHubClient } from "../integrations/github.ts";
 import type { SonarClient } from "../integrations/sonar.ts";
+import { TirionStartError, type TirionResult } from "../integrations/tirion.ts";
 import {
   checkpointSaver,
   clearCheckpoint,
@@ -77,6 +78,15 @@ export interface ItemResult {
   status: "ready" | "gave_up" | "budget_reached" | "stopped";
 }
 
+const MAX_ERROR = 300;
+
+/** Tirion never got to work: the item is not at fault, so the attempt stays open. */
+export class TirionUnavailableError extends Error {
+  constructor(detail: string) {
+    super(`Tirion could not run: ${detail.slice(0, MAX_ERROR)}`);
+  }
+}
+
 /** What one step hands to the next. */
 interface FlowState extends StepResult {
   n: number;
@@ -94,6 +104,8 @@ interface FlowState extends StepResult {
 interface Context {
   item: WorkItem;
   deps: FlowDeps;
+  /** Kept here because Omega masks a tool's error. */
+  unavailable?: TirionUnavailableError;
 }
 
 type StepFn = (state: FlowState, context: Context) => Promise<FlowState>;
@@ -126,6 +138,38 @@ function worktreeOf({ dir, baseSha }: FlowState): { dir: string; baseSha: string
   return { dir, baseSha };
 }
 
+function couldNotRun({ tirion, diff }: FixResult): boolean {
+  if (tirion.ok) return false;
+  return tirion.modelSteps === 0 || (tirion.timedOut === true && diff.files.length === 0);
+}
+
+/** A run that never worked does not count against the night's budget. */
+function unavailable(deps: FlowDeps, detail: string): TirionUnavailableError {
+  deps.ledger.counters.tirionCalls -= 1;
+  deps.save();
+  return new TirionUnavailableError(detail);
+}
+
+async function callFix(deps: FlowDeps, input: FixInput): Promise<FixResult> {
+  try {
+    return await deps.fix(input);
+  } catch (error) {
+    if (error instanceof TirionStartError) throw unavailable(deps, error.message);
+    throw error;
+  }
+}
+
+function tirionDoneData(ok: boolean, tirion: TirionResult): Record<string, unknown> {
+  const { costUsd, modelSteps, durationMs, error } = tirion;
+  return {
+    ok,
+    cost: costUsd === undefined ? "unknown" : `$${costUsd.toFixed(2)}`,
+    modelSteps: modelSteps ?? "unknown",
+    durationMs,
+    ...(error ? { error: error.slice(0, MAX_ERROR) } : {}),
+  };
+}
+
 const fixStep: StepFn = async (state, { item, deps }) => {
   const worktree = worktreeOf(state);
   if (await deps.hasAttemptCommit(worktree.dir, state.n)) return { ...state, skipped: true };
@@ -134,10 +178,11 @@ const fixStep: StepFn = async (state, { item, deps }) => {
   deps.ledger.counters.tirionCalls += 1;
   deps.save();
   const input = { item, worktree, attempt: state.n, feedback: state.priorFeedback };
-  const result = await deps.fix(input);
+  const result = await callFix(deps, input);
   const { costUsd } = result.tirion;
-  const data = { ok: result.ok, cost: costUsd === undefined ? "unknown" : `$${costUsd.toFixed(2)}` };
+  const data = tirionDoneData(result.ok, result.tirion);
   deps.log({ agent: "fixer", event: "tirion_done", item: item.id, step: 3, attempt: state.n, data });
+  if (couldNotRun(result)) throw unavailable(deps, failureText(result.tirion));
   const next = { ...state, diff: result.diff, costUsd };
   if (result.ok) return next;
   const reason = result.reason ?? "fix rejected";
@@ -245,6 +290,7 @@ function stepTool(id: StepId, index: number, context: Context) {
         return JSON.parse(JSON.stringify(state)) as JsonObject;
       } catch (error) {
         // Omega masks a tool's error message, so it is logged here.
+        if (error instanceof TirionUnavailableError) context.unavailable = error;
         const message = error instanceof Error ? error.message : String(error);
         deps.log({ ...event, event: "step_error", level: "error", data: { name: id, error: message } });
         throw error;
@@ -352,6 +398,7 @@ async function nextAttempt(context: Context): Promise<ItemResult | undefined> {
   const output = await runAttempt(context, input, saved);
   if (output.status === "waiting") return { status: "stopped" };
   if (output.status !== "succeeded") {
+    if (context.unavailable) throw context.unavailable;
     const failed = output.steps.find((step) => step.status === "failed")?.nodeId ?? "unknown";
     throw new Error(`Workflow of ${item.id} ${output.status} at step ${failed}`);
   }

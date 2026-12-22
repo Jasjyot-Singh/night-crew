@@ -9,6 +9,7 @@ import {
   type CycleDeps,
   type NightDeps,
 } from "../src/loop/nightly.ts";
+import { TirionUnavailableError } from "../src/workflow/issueFlow.ts";
 import { emptyLedger, issue, ledgerEntry, policy, workItem } from "./flowFakes.ts";
 
 const summary = { queued: 0, skipped: 0, ready: 0, gaveUp: 0, errors: 0 };
@@ -54,6 +55,35 @@ describe("runCycle", () => {
     expect(deps.log).toHaveBeenCalledWith(
       expect.objectContaining({ event: "item_error", level: "warn" }),
     );
+  });
+
+  const fourItems = async () => ["a", "b", "c", "d"].map((n) => issue(n, { file: `lib/${n}.js` }));
+
+  it("stops the cycle after three items in a row that Tirion could not run", async () => {
+    const deps = cycleDeps();
+    deps.scout.mockImplementation(fourItems);
+    deps.runItem.mockRejectedValue(new TirionUnavailableError("no credentials"));
+    expect(await runCycle(deps)).toMatchObject({ errors: 3, stopped: "tirion_unavailable" });
+    expect(deps.runItem).toHaveBeenCalledTimes(3);
+    expect(deps.log).toHaveBeenCalledWith({
+      agent: "loop",
+      event: "tirion_unavailable",
+      level: "error",
+      data: { error: "Tirion could not run: no credentials" },
+    });
+  });
+
+  it("starts the count again after an item that Tirion did run", async () => {
+    const deps = cycleDeps();
+    deps.scout.mockImplementation(fourItems);
+    const down = new TirionUnavailableError("down");
+    deps.runItem
+      .mockRejectedValueOnce(down)
+      .mockRejectedValueOnce(down)
+      .mockResolvedValueOnce({ status: "ready" })
+      .mockRejectedValueOnce(down);
+    expect(await runCycle(deps)).not.toHaveProperty("stopped");
+    expect(deps.runItem).toHaveBeenCalledTimes(4);
   });
 
   it("starts no item after a stop request", async () => {

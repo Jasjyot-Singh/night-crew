@@ -33,6 +33,15 @@ describe("parseTirionResult", () => {
     });
   });
 
+  it("reads the error and the model steps", () => {
+    const stdout = '{"outcome":{"status":"failed"},"model_steps":0,"error":"Choose credentials"}';
+    expect(parseTirionResult(stdout)).toEqual({
+      summary: "outcome: failed",
+      error: "Choose credentials",
+      modelSteps: 0,
+    });
+  });
+
   it.each([
     ['{"final_text":"x","usage":{"turn":{"estimated_usd_micros":null}}}', "x"],
     ['{"outcome":{"status":"failed"}}', "outcome: failed"],
@@ -126,6 +135,33 @@ describe("runTirion", () => {
     await runTirion({ ...options(), runner: { run } });
     expect(seen.trim()).toBe("||kept");
   }, 20_000);
+
+  it("adds the configured variables to Tirion's environment", async () => {
+    vi.stubEnv("NC_PLAIN", "host");
+    let seen = "";
+    const run: CommandSubagentRunner["run"] = async ({ sandbox }) => {
+      const script = "console.log([process.env.NC_PLAIN, process.env.NC_EXTRA].join('|'))";
+      seen = (await sandbox.run({ command: process.execPath, args: ["-e", script] })).stdout;
+      return fakeRunner(0, output).run({} as never);
+    };
+    const env = { NC_PLAIN: "config", NC_EXTRA: "added" };
+    await runTirion({ ...options(), env, runner: { run } });
+    expect(seen.trim()).toBe("config|added");
+  }, 20_000);
+
+  it("reports the error, the model steps and a timeout", async () => {
+    const stdout = JSON.stringify({ model_steps: 0, error: "no credentials" });
+    const run: CommandSubagentRunner["run"] = async () => ({
+      ...(await fakeRunner(1, stdout).run({} as never)),
+      durationMs: 90_000,
+    });
+    expect(await runTirion({ ...options(), runner: { run } })).toMatchObject({
+      ok: false,
+      error: "no credentials",
+      modelSteps: 0,
+      timedOut: true,
+    });
+  });
 
   it("returns a failed run without throwing", async () => {
     const runner = fakeRunner(2, "", "model unavailable");

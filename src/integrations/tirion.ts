@@ -13,6 +13,8 @@ export interface TirionOptions {
   timeoutSec: number;
   command: string;
   extraArgs: string[];
+  /** Extra variables for Tirion, on top of `childEnv`. */
+  env?: Record<string, string>;
   runner?: Pick<CommandSubagentRunner, "run">;
 }
 
@@ -23,7 +25,16 @@ export interface TirionResult {
   costUsd?: number;
   raw: string;
   durationMs: number;
+  /** The result's `error` string, when Tirion reports one. */
+  error?: string;
+  modelSteps?: number;
+  timedOut?: boolean;
 }
+
+export type ParsedTirionResult = Pick<TirionResult, "summary" | "costUsd" | "error" | "modelSteps">;
+
+/** The binary could not be started. */
+export class TirionStartError extends Error {}
 
 export interface CommandHost {
   env: NodeJS.ProcessEnv;
@@ -80,14 +91,18 @@ function summaryOf(data: unknown): string {
 }
 
 /** Reads Tirion's `--format result-json` object; other text becomes the summary itself. */
-export function parseTirionResult(stdout: string): { summary: string; costUsd?: number } {
+export function parseTirionResult(stdout: string): ParsedTirionResult {
   const text = stdout.trim();
   const data = text ? parseJson(text) : undefined;
   if (typeof data !== "object" || data === null) return { summary: text.slice(-MAX_SUMMARY) };
   const micros = field(data, "usage", "turn", "estimated_usd_micros");
+  const error = field(data, "error");
+  const modelSteps = field(data, "model_steps");
   return {
     summary: summaryOf(data),
     ...(typeof micros === "number" ? { costUsd: micros / 1_000_000 } : {}),
+    ...(typeof error === "string" && error ? { error } : {}),
+    ...(typeof modelSteps === "number" ? { modelSteps } : {}),
   };
 }
 
@@ -106,7 +121,7 @@ function withheldVariables(env: NodeJS.ProcessEnv): Record<string, string> {
   return Object.fromEntries(withheld.map((name) => [name, ""]));
 }
 
-/** Runs Tirion headless in `cwd`. Throws only when the binary cannot be started. */
+/** Runs Tirion headless in `cwd`. Throws `TirionStartError` only when the binary cannot be started. */
 export async function runTirion(options: TirionOptions): Promise<TirionResult> {
   const { prompt, cwd, timeoutSec, extraArgs, runner = new CommandSubagentRunner() } = options;
   const command = resolveTirionCommand(options.command);
@@ -135,7 +150,7 @@ export async function runTirion(options: TirionOptions): Promise<TirionResult> {
     mode: "local",
     root: cwd,
     inheritEnv: true,
-    env: withheldVariables(process.env),
+    env: { ...withheldVariables(process.env), ...options.env },
   });
   try {
     const result = await runner.run({
@@ -147,9 +162,11 @@ export async function runTirion(options: TirionOptions): Promise<TirionResult> {
     });
     const { exitCode, stdout, stderr, durationMs } = result;
     if (failedToStart(stdout, stderr)) {
-      throw new Error(`Cannot start Tirion at "${command}": ${stderr.trim()}`);
+      throw new TirionStartError(`Cannot start Tirion at "${command}": ${stderr.trim()}`);
     }
     const parsed = parseTirionResult(stdout);
+    // Tirion stops itself at `--timeout`, before the runner would kill it.
+    const timedOut = result.timedOut === true || durationMs >= timeoutSec * 1000;
     return {
       ok: exitCode === 0,
       exitCode,
@@ -157,6 +174,7 @@ export async function runTirion(options: TirionOptions): Promise<TirionResult> {
       summary: parsed.summary || stderr.trim().slice(-MAX_SUMMARY),
       raw: stdout,
       durationMs,
+      ...(timedOut ? { timedOut } : {}),
     };
   } finally {
     await sandbox.dispose();

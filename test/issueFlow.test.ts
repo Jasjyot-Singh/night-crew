@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fix, type FixDeps } from "../src/agents/fixer.ts";
+import { TirionStartError } from "../src/integrations/tirion.ts";
 import { runItem, type FlowDeps } from "../src/workflow/issueFlow.ts";
 import { fakeFlowDeps, passingGate, policy, rule, tirionResult, workItem } from "./flowFakes.ts";
 import { useTempDir } from "./helpers.ts";
@@ -169,6 +170,60 @@ describe("runItem", () => {
     deps.hasAttemptCommit.mockResolvedValue(true);
     expect(await runItem(item, deps)).toEqual({ status: "ready" });
     expect(deps.fix).not.toHaveBeenCalled();
+  });
+
+  const noDiff = { files: [], added: 0, removed: 0 };
+  const failedRun = (extra: object) => ({
+    ok: false,
+    reason: "Tirion failed (exit 1): no credentials",
+    diff: noDiff,
+    tirion: { ...tirionResult(false), error: "no credentials", ...extra },
+  });
+
+  it.each([
+    ["no model step", { modelSteps: 0 }],
+    ["a timeout without a diff", { modelSteps: 4, timedOut: true }],
+  ])("keeps the attempt open after %s and resumes at the fix", async (_, extra) => {
+    const deps = fakeFlowDeps(temp());
+    deps.fix.mockResolvedValueOnce(failedRun(extra));
+    await expect(runItem(item, deps)).rejects.toThrow("Tirion could not run: no credentials");
+    expect(deps.ledger.counters.tirionCalls).toBe(0);
+    expect(existsSync(deps.checkpointDir(item.id))).toBe(true);
+    expect(deps.ledger.entries[item.id].status).toBe("in_progress");
+    expect(events(deps)).toContainEqual(
+      expect.objectContaining({
+        event: "tirion_done",
+        data: expect.objectContaining({
+          error: "no credentials",
+          modelSteps: extra.modelSteps,
+          durationMs: 1,
+        }),
+      }),
+    );
+
+    expect(await runItem(item, deps)).toEqual({ status: "ready" });
+    expect(deps.prepare).toHaveBeenCalledTimes(1);
+    expect(deps.ledger.entries[item.id].attempts).toHaveLength(1);
+    expect(deps.ledger.counters.tirionCalls).toBe(1);
+  });
+
+  it("treats a binary that cannot start the same way", async () => {
+    const deps = fakeFlowDeps(temp());
+    deps.fix.mockRejectedValueOnce(new TirionStartError("Cannot start Tirion"));
+    await expect(runItem(item, deps)).rejects.toThrow("Tirion could not run: Cannot start Tirion");
+    expect(deps.ledger.counters.tirionCalls).toBe(0);
+    expect(deps.ledger.entries[item.id].attempts).toEqual([expect.not.objectContaining({ outcome: "failed" })]);
+  });
+
+  it("counts a run that did work without a change as a failed attempt", async () => {
+    const deps = fakeFlowDeps(temp());
+    deps.fix.mockResolvedValueOnce(failedRun({ modelSteps: 3 }));
+    expect(await runItem(item, deps)).toEqual({ status: "ready" });
+    expect(deps.ledger.entries[item.id].attempts[0]).toMatchObject({
+      outcome: "failed",
+      reason: "Tirion failed (exit 1): no credentials",
+    });
+    expect(deps.ledger.counters.tirionCalls).toBe(2);
   });
 
   it("stops before an attempt when the budget is spent", async () => {

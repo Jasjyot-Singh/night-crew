@@ -27,14 +27,39 @@
       "javascript:S6557",
       "javascript:S7780"
     ],
-    "excludedPaths": ["node_modules/", "test/", "benchmarks/", ".github/"],
-    "testedPaths": ["lib/", "examples/", "index.js"],
+    "excludedPaths": [
+      "node_modules/",
+      "test/",
+      "benchmarks/",
+      ".github/"
+    ],
+    "testedPaths": [
+      "lib/",
+      "examples/",
+      "index.js"
+    ],
     "maxIssuesPerItem": 10,
     "maxFilesChanged": 1,
     "maxChangedLines": 80,
     "recentChangeHours": 24
   },
-  "budgets": { "tirionCallsPerNight": 40, "prsPerNight": 25, "maxAttempts": 3 },
-  "loop": { "cycleMinutes": 20, "heartbeatMinutes": 5, "hours": 8 },
-  "tirion": { "command": "tirion", "timeoutSec": 900, "extraArgs": [] }
+  "budgets": {
+    "tirionCallsPerNight": 40,
+    "prsPerNight": 25,
+    "maxAttempts": 3
+  },
+  "loop": {
+    "cycleMinutes": 20,
+    "heartbeatMinutes": 5,
+    "hours": 8
+  },
+  "tirion": {
+    "command": "tirion",
+    "timeoutSec": 900,
+    "extraArgs": [],
+    "env": {
+      "TIRION_BUILD_PROVIDER_PROFILE": "claude_code",
+      "TIRION_BUILD_BASE_MODEL": "claude-sonnet-5-6"
+    }
+  }
 }

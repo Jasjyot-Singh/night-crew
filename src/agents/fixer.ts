@@ -62,6 +62,13 @@ export function checkDiff(
   return { ok: true };
 }
 
+const MAX_ERROR = 300;
+
+/** What Tirion said went wrong: its `error` text when there is one, else its summary. */
+export function failureText({ error, summary }: TirionResult): string {
+  return error ? error.slice(0, MAX_ERROR) : summary;
+}
+
 export interface FixDeps {
   getRule: SonarClient["getRule"];
   runTirion: (prompt: string, cwd: string) => Promise<TirionResult>;
@@ -96,7 +103,7 @@ export async function fix(input: FixInput & { deps: FixDeps }): Promise<FixResul
   // A run that failed may have left half a change behind.
   const verdict = tirion.ok
     ? checkDiff(diff, item, deps.policy)
-    : { ok: false, reason: `Tirion failed (exit ${tirion.exitCode}): ${tirion.summary}` };
+    : { ok: false, reason: `Tirion failed (exit ${tirion.exitCode}): ${failureText(tirion)}` };
   if (!verdict.ok) await deps.resetHard(worktree.dir, worktree.baseSha);
   return { ...verdict, diff, tirion };
 }

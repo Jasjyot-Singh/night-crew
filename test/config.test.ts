@@ -48,6 +48,14 @@ describe("loadConfig", () => {
     expect(loadWith(section, field, value)).toThrow(`"${section}.${field}" must be`);
   });
 
+  it.each([[["a"]], [{ A: 1 }], ["A=1"], [null]])("rejects tirion.env %j", (value) => {
+    expect(loadWith("tirion", "env", value)).toThrow('"tirion.env" must be an object with string');
+  });
+
+  it("defaults tirion.env to an empty object", () => {
+    expect(loadWith("tirion", "env", undefined)().tirion.env).toEqual({});
+  });
+
   it("names a missing field", () => {
     expect(loadWith("sonar", "projectKey", undefined)).toThrow('"sonar.projectKey" is missing');
   });
