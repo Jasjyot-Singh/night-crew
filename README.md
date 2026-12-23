@@ -22,11 +22,12 @@ pull request. If the machine crashes, Night Crew resumes at the exact step where
 | Target repository | [`night-crew-target`](https://github.com/Jasjyot-Singh/night-crew-target), a full-history mirror of Express with 89 SonarQube issues |
 | Pull requests made by Night Crew | [night-crew-target/pulls](https://github.com/Jasjyot-Singh/night-crew-target/pulls?q=is%3Apr+label%3Anight-crew) |
 | Night Crew's own quality gate | [SonarQube Cloud](https://sonarcloud.io/summary/overall?id=Jasjyot-Singh_night-crew): CI analysis with coverage |
+| **Proof of the 8-hour unattended run** | [`docs/NIGHT-RUN.md`](docs/NIGHT-RUN.md): 8.0 h, 95 heartbeats (longest gap 6.6 min), 22 PRs ready, 0 errors, pull-the-plug resume |
 | Proof of the crash drills | [`docs/M3-DRILLS.md`](docs/M3-DRILLS.md) |
-| Overnight run logs | [`runs/`](runs/) and the [`night-run`](https://github.com/Jasjyot-Singh/night-crew/tree/night-run/runs) branch, pushed by the crew every hour |
+| Overnight run logs | [`runs/night-shift/`](runs/night-shift/), [`reports/2026-12-23.md`](reports/2026-12-23.md) and the [`night-run`](https://github.com/Jasjyot-Singh/night-crew/tree/night-run/runs) branch, pushed by the crew every hour |
 | How Tirion built it | [`prompts/`](prompts/): every build prompt. [`docs/tirion-sessions/`](docs/tirion-sessions/): every session log. |
 
-![Night Crew dashboard](docs/img/dashboard-dry-run.png)
+![Night Crew dashboard after the night run](docs/img/dashboard-night.png)
 
 ## Why
 
@@ -96,8 +97,8 @@ steps** ([drills](docs/M3-DRILLS.md)).
 - **Live dashboard** (`npm run dashboard`): the shift timeline, the 6-step tracker, PRs by Trust
   Score, heartbeats and restarts, budgets, and Shift Memory.
 - **Morning report**: what shipped, what failed and why, restarts, and the longest heartbeat gap.
-- **Safety rails**: nightly budgets (Tirion calls, PRs), items per cycle, one file and at most 80
-  lines per fix, a STOP file, secrets stripped from child processes, and runs on a Claude
+- **Safety rails**: per-shift budgets (Tirion calls, PRs), items per cycle, one file and at most 80
+  lines per fix, the change must touch the flagged line(s), a STOP file, secrets stripped from child processes, and runs on a Claude
   subscription through Tirion's `claude_code` provider (no per-call billing).
 
 ## Run it
